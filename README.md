@@ -47,17 +47,17 @@ npm --prefix Frontend run build
 
 前后端独立源码，日常只需一个服务。开发时用 python -m uvicorn Backend.app:app --host 127.0.0.1 --port 8765，在另一个终端 npm --prefix Frontend run dev。生产使用 FastAPI 同源托管静态文件，制卷仍需 Frontend/node_modules/katex，不能只拷贝 dist。所有页面均为响应式，iPad 不能直接访问另一台电脑的 127.0.0.1。需要跨设备时应先设计认证及受保护的访问通道，不要直接对局域网开放此单用户服务。
 
-## 版本控制与 GitHub 自动同步
+## 版本控制与 GitHub 同步
 
-Windows 上首次推送后，可用 GitHub CLI 或 Git Credential Manager 保持私有仓库 1ts0k/YanXiShe 的访问授权。运行下面的 PowerShell 命令，注册当前 Windows 账号每分钟检查一次的计划任务，并立刻启动一次同步。任务仅在该账号登录时运行。
+项目仓库位于私有 GitHub 仓库 `1ts0k/YanXiShe`。首次推送后，可用 GitHub CLI 或 Git Credential Manager 保持访问授权。修改源码、脚本或项目文档并完成适用测试后，Codex 会按 [AGENTS.md](AGENTS.md) 的要求运行一次同步。直接在编辑器中修改时，可在项目根手动运行下面的 PowerShell 命令。
 
 ~~~powershell
-& .\Scripts\install_github_sync.ps1
+& .\.venv\Scripts\python.exe -X utf8 .\Scripts\sync_github.py
 ~~~
 
-同步会把项目改动提交到本机 main 分支，并推送至 origin。没有新改动时不会新建提交。网络暂时不可用时会稍后重试。若 GitHub 有本地尚未包含的提交，同步会暂停而不强行覆盖。每分钟同步受机器联网和登录状态影响。
+同步程序先将本地项目改动提交到 `main`，获取 `origin/main` 并尝试合并，再推送，不会强制推送。若遇到冲突、网络或授权错误，程序停止并保留本地提交，修复问题后再运行一次。当前不使用 Windows 每分钟计划任务，也没有启用后台文件监视。
 
-个人档案目录、数据库、附件、备份、本地配置、密钥、日志和联调产物受 .gitignore 保护。回归测试直接读取的合成样例会随代码一起保留。同步日志位于 %LOCALAPPDATA%\YanXiShe\git-sync.log。需要停止自动同步时运行 & .\Scripts\install_github_sync.ps1 -Uninstall。GitHub 仓库保持私有，协作者与权限可在仓库设置中核查。
+个人档案目录、数据库、附件、备份、本地配置、密钥、日志和联调产物由 `.gitignore` 排除，同步程序也会拦截受保护路径。回归测试直接读取的合成样例可以随代码保留。同步日志位于 `%LOCALAPPDATA%\YanXiShe\git-sync.log`。仓库保持私有，协作者与权限可在仓库设置中核查。
 
 ## 备份、恢复与迁移
 

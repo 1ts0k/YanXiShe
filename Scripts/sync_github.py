@@ -1,22 +1,53 @@
-"""Commit and push this project to its configured private GitHub repository."""
+"""Safely commit, merge, and push project changes to the configured remote."""
 
 from __future__ import annotations
 
-from datetime import datetime
 import logging
-from logging.handlers import RotatingFileHandler
-import msvcrt
 import os
-from pathlib import Path
 import subprocess
 import sys
 import tempfile
+from datetime import datetime
+from logging.handlers import RotatingFileHandler
+from pathlib import Path
+
+if os.name == "nt":
+    import msvcrt
+else:
+    import fcntl
 
 
 ROOT = Path(__file__).resolve().parents[1]
 BRANCH = "main"
 REMOTE = "origin"
 STATE_DIR = Path(os.environ.get("LOCALAPPDATA", tempfile.gettempdir())) / "YanXiShe"
+PROTECTED_ROOTS = {
+    "answers",
+    "artifacts",
+    "backups",
+    "config",
+    "database",
+    "exams",
+    "inbox",
+    "jobs",
+    "logs",
+    "questions",
+    "reports",
+    "sources",
+    ".tools",
+}
+PROTECTED_SUFFIXES = (
+    ".sqlite",
+    ".sqlite3",
+    ".db",
+    ".log",
+    ".key",
+    ".pem",
+    ".pfx",
+    ".p12",
+    ".bak",
+    ".local",
+)
 
 
 def get_logger() -> logging.Logger:
@@ -56,8 +87,8 @@ def git(*args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
         LOG.error("Git could not run (%s).", type(exc).__name__)
         raise
     if check and result.returncode:
-        detail = (result.stderr or result.stdout).strip().replace("\r", " ").replace("\n", " ")
-        LOG.error("git %s failed (%s): %s", args[0], result.returncode, detail[:500])
+        # Keep command output out of logs because remote errors can contain URLs.
+        LOG.error("Git %s failed with exit code %s.", args[0], result.returncode)
     return result
 
 
@@ -69,11 +100,110 @@ def acquire_lock():
         handle.flush()
     handle.seek(0)
     try:
-        msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+        if os.name == "nt":
+            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:
         handle.close()
         return None
     return handle
+
+
+def release_lock(handle) -> None:
+    handle.seek(0)
+    if os.name == "nt":
+        msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+    else:
+        fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+    handle.close()
+
+
+def has_git_ref(ref: str) -> bool:
+    return git("rev-parse", "--verify", "--quiet", ref, check=False).returncode == 0
+
+
+def has_operation_in_progress() -> bool:
+    for ref in ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD"):
+        if has_git_ref(ref):
+            return True
+    for state_dir in ("rebase-apply", "rebase-merge"):
+        result = git("rev-parse", "--git-path", state_dir, check=False)
+        if result.returncode == 0:
+            path = Path(result.stdout.strip())
+            if not path.is_absolute():
+                path = ROOT / path
+            if path.exists():
+                return True
+    return False
+
+
+def changed_paths() -> set[str] | None:
+    paths: set[str] = set()
+    commands = (
+        ("diff", "--cached", "--name-only", "--no-renames", "-z"),
+        ("diff", "--name-only", "--no-renames", "-z"),
+        ("ls-files", "--others", "--exclude-standard", "-z"),
+    )
+    for command in commands:
+        result = git(*command, check=False)
+        if result.returncode:
+            LOG.error("Unable to inspect local changes.")
+            return None
+        paths.update(path for path in result.stdout.split("\0") if path)
+    return paths
+
+
+def is_protected_path(path: str) -> bool:
+    normalized = path.replace("\\", "/")
+    parts = [part.lower() for part in normalized.split("/") if part]
+    if not parts:
+        return False
+    if parts[0] in PROTECTED_ROOTS:
+        return True
+    if parts[0] == "tests" and len(parts) > 1 and parts[1].startswith("run"):
+        return True
+    if any(part == ".env" or part.startswith(".env.") for part in parts):
+        return True
+    name = parts[-1]
+    if any(name.endswith(suffix) for suffix in PROTECTED_SUFFIXES):
+        return True
+    return any(marker in name for marker in (".sqlite3-", ".sqlite-", ".db-", ".local."))
+
+
+def reject_protected_changes() -> bool:
+    paths = changed_paths()
+    if paths is None:
+        return False
+    protected = sorted(path for path in paths if is_protected_path(path))
+    if protected:
+        LOG.error("Sync stopped because protected local data is changed.")
+        return False
+    return True
+
+
+def commit_local_changes() -> bool:
+    changes = git("status", "--porcelain", "--untracked-files=all")
+    if changes.returncode:
+        return False
+    if not changes.stdout.strip():
+        return True
+    if not reject_protected_changes():
+        return False
+
+    staged = git("add", "-A")
+    if staged.returncode or not reject_protected_changes():
+        return False
+    diff = git("diff", "--cached", "--quiet", check=False)
+    if diff.returncode == 0:
+        return True
+    if diff.returncode != 1:
+        LOG.error("Unable to inspect staged changes.")
+        return False
+
+    stamp = datetime.now().astimezone().strftime("%Y-%m-%d %H:%M:%S %Z")
+    commit = git("commit", "-m", f"sync: 自动保存 {stamp}")
+    return commit.returncode == 0
 
 
 def sync_once() -> bool:
@@ -85,63 +215,59 @@ def sync_once() -> bool:
     if branch.returncode or branch.stdout.strip() != BRANCH:
         LOG.error("Automatic sync requires the local %s branch.", BRANCH)
         return False
-
-    changes = git("status", "--porcelain", "--untracked-files=all")
-    if changes.returncode:
+    if has_operation_in_progress():
+        LOG.error("Sync paused because another Git operation is in progress.")
         return False
-    has_changes = bool(changes.stdout.strip())
+
+    remote = git("remote", "get-url", REMOTE, check=False)
+    if remote.returncode:
+        LOG.error("The configured %s remote is unavailable.", REMOTE)
+        return False
+
+    if not commit_local_changes():
+        return False
+
+    fetch = git(
+        "fetch",
+        "--quiet",
+        REMOTE,
+        f"refs/heads/{BRANCH}:refs/remotes/{REMOTE}/{BRANCH}",
+        check=False,
+    )
+    if fetch.returncode:
+        LOG.error("Fetch failed. Local commits are preserved and can be synced later.")
+        return False
+    if not has_git_ref(f"refs/remotes/{REMOTE}/{BRANCH}"):
+        LOG.error("The remote %s branch was not found.", BRANCH)
+        return False
+
+    merged = git("merge", "--no-edit", f"{REMOTE}/{BRANCH}", check=False)
+    if merged.returncode:
+        if has_git_ref("MERGE_HEAD"):
+            aborted = git("merge", "--abort", check=False)
+            if aborted.returncode:
+                LOG.error("Merge conflicted and could not be aborted. Local commits remain available.")
+            else:
+                LOG.error("Merge conflict. Merge was aborted and local commits were preserved.")
+        else:
+            LOG.error("Merge failed. No force push was attempted.")
+        return False
 
     ahead = git("rev-list", "--count", f"{REMOTE}/{BRANCH}..HEAD", check=False)
     if ahead.returncode:
-        LOG.error("Could not compare the local branch with %s/%s.", REMOTE, BRANCH)
+        LOG.error("Could not compare local and remote commits.")
         return False
-    pending_commits = int(ahead.stdout.strip())
-
-    if pending_commits or has_changes:
-        fetch = git("fetch", "--quiet", REMOTE, BRANCH, check=False)
-        if fetch.returncode:
-            detail = (fetch.stderr or fetch.stdout).strip().replace("\r", " ").replace("\n", " ")
-            LOG.warning("Remote fetch failed; local files remain unchanged: %s", detail[:400])
+    if int(ahead.stdout.strip()):
+        pushed = git("push", REMOTE, BRANCH, check=False)
+        if pushed.returncode:
+            LOG.error("Push failed. No force push was attempted. Run sync again after resolving the cause.")
             return False
 
-        relation = git("merge-base", "--is-ancestor", f"{REMOTE}/{BRANCH}", "HEAD", check=False)
-        if relation.returncode:
-            LOG.error("Remote has commits missing locally. Sync paused to protect remote work.")
-            return False
-
-        ahead = git("rev-list", "--count", f"{REMOTE}/{BRANCH}..HEAD", check=False)
-        if ahead.returncode:
-            return False
-        pending_commits = int(ahead.stdout.strip())
-        if pending_commits:
-            pushed = git("push", REMOTE, BRANCH)
-            if pushed.returncode:
-                LOG.error("Push did not complete. The next run will retry without force-pushing.")
-                return False
-            LOG.info("Pushed previously committed project changes to the private repository.")
-
-    if not has_changes:
-        return True
-
-    staged = git("add", "-A")
-    if staged.returncode:
+    clean = git("status", "--porcelain", "--untracked-files=all")
+    if clean.returncode or clean.stdout.strip():
+        LOG.error("Sync completed with remaining local changes. Review the working tree.")
         return False
-    diff = git("diff", "--cached", "--quiet", check=False)
-    if diff.returncode == 0:
-        return True
-    if diff.returncode != 1:
-        LOG.error("Unable to inspect pending changes.")
-        return False
-
-    stamp = datetime.now().astimezone().strftime("%Y-%m-%d %H:%M:%S %Z")
-    commit = git("commit", "-m", f"sync: 自动保存 {stamp}")
-    if commit.returncode:
-        return False
-    pushed = git("push", REMOTE, BRANCH)
-    if pushed.returncode:
-        LOG.error("Push did not complete. The next run will retry without force-pushing.")
-        return False
-    LOG.info("Committed and pushed project changes to the private repository.")
+    LOG.info("Project changes are synchronized with %s/%s.", REMOTE, BRANCH)
     return True
 
 
@@ -151,13 +277,11 @@ def main() -> int:
         return 0
     try:
         return 0 if sync_once() else 1
-    except Exception as exc:
+    except (OSError, subprocess.SubprocessError, ValueError) as exc:
         LOG.error("Sync stopped safely (%s).", type(exc).__name__)
         return 1
     finally:
-        lock.seek(0)
-        msvcrt.locking(lock.fileno(), msvcrt.LK_UNLCK, 1)
-        lock.close()
+        release_lock(lock)
 
 
 if __name__ == "__main__":
