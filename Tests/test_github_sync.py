@@ -147,3 +147,22 @@ def test_protected_local_data_is_not_staged_or_pushed(
     assert git(tmp_path, "--git-dir", str(origin), "rev-parse", "main") == git(
         project, "rev-parse", "HEAD"
     )
+
+
+def test_local_mcp_evidence_is_not_staged_or_pushed(
+    repository: tuple[Path, Path, dict[str, str]], tmp_path: Path
+) -> None:
+    project, origin, env = repository
+    private_evidence = project / "Tests" / "MCP" / "evidence" / "Special" / "result.json"
+    private_evidence.parent.mkdir(parents=True)
+    private_evidence.write_text("local evidence\n", encoding="utf-8")
+    (project / ".gitignore").write_text("", encoding="utf-8")
+
+    result = run_sync(project, env)
+
+    assert result.returncode == 1
+    assert git(project, "diff", "--cached", "--name-only").strip() == ""
+    assert private_evidence.exists()
+    assert git(tmp_path, "--git-dir", str(origin), "rev-parse", "main") == git(
+        project, "rev-parse", "HEAD"
+    )

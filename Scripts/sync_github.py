@@ -163,6 +163,11 @@ def is_protected_path(path: str) -> bool:
         return True
     if parts[0] == "tests" and len(parts) > 1 and parts[1].startswith("run"):
         return True
+    if parts[:3] == ["tests", "mcp", "evidence"]:
+        if len(parts) >= 4 and parts[3] in {"2026-12-14", "special", "workspaces"}:
+            return True
+        if len(parts) == 4 and parts[3] == "jobs.json":
+            return True
     if any(part == ".env" or part.startswith(".env.") for part in parts):
         return True
     name = parts[-1]
