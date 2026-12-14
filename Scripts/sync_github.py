@@ -89,19 +89,39 @@ def sync_once() -> bool:
     changes = git("status", "--porcelain", "--untracked-files=all")
     if changes.returncode:
         return False
-    if not changes.stdout.strip():
+    has_changes = bool(changes.stdout.strip())
+
+    ahead = git("rev-list", "--count", f"{REMOTE}/{BRANCH}..HEAD", check=False)
+    if ahead.returncode:
+        LOG.error("Could not compare the local branch with %s/%s.", REMOTE, BRANCH)
+        return False
+    pending_commits = int(ahead.stdout.strip())
+
+    if pending_commits or has_changes:
+        fetch = git("fetch", "--quiet", REMOTE, BRANCH, check=False)
+        if fetch.returncode:
+            detail = (fetch.stderr or fetch.stdout).strip().replace("\r", " ").replace("\n", " ")
+            LOG.warning("Remote fetch failed; local files remain unchanged: %s", detail[:400])
+            return False
+
+        relation = git("merge-base", "--is-ancestor", f"{REMOTE}/{BRANCH}", "HEAD", check=False)
+        if relation.returncode:
+            LOG.error("Remote has commits missing locally. Sync paused to protect remote work.")
+            return False
+
+        ahead = git("rev-list", "--count", f"{REMOTE}/{BRANCH}..HEAD", check=False)
+        if ahead.returncode:
+            return False
+        pending_commits = int(ahead.stdout.strip())
+        if pending_commits:
+            pushed = git("push", REMOTE, BRANCH)
+            if pushed.returncode:
+                LOG.error("Push did not complete. The next run will retry without force-pushing.")
+                return False
+            LOG.info("Pushed previously committed project changes to the private repository.")
+
+    if not has_changes:
         return True
-
-    fetch = git("fetch", "--quiet", REMOTE, BRANCH, check=False)
-    if fetch.returncode:
-        detail = (fetch.stderr or fetch.stdout).strip().replace("\r", " ").replace("\n", " ")
-        LOG.warning("Remote fetch failed; local files remain unchanged: %s", detail[:400])
-        return False
-
-    relation = git("merge-base", "--is-ancestor", f"{REMOTE}/{BRANCH}", "HEAD", check=False)
-    if relation.returncode:
-        LOG.error("Remote has commits missing locally. Sync paused to protect remote work.")
-        return False
 
     staged = git("add", "-A")
     if staged.returncode:
