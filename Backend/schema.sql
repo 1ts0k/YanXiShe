@@ -1,0 +1,17 @@
+BEGIN IMMEDIATE;
+CREATE TABLE IF NOT EXISTS settings(id INTEGER PRIMARY KEY, data TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS files(id TEXT PRIMARY KEY,name TEXT,path TEXT UNIQUE,pages INTEGER,created TEXT);
+CREATE TABLE IF NOT EXISTS logs(id INTEGER PRIMARY KEY,day TEXT,subject TEXT,minutes INTEGER,content TEXT,topics TEXT,file TEXT REFERENCES files,UNIQUE(file,day,subject));
+CREATE TABLE IF NOT EXISTS nodes(id INTEGER PRIMARY KEY,subject TEXT,chapter TEXT,name TEXT,kind TEXT,parent INTEGER REFERENCES nodes,learned TEXT,importance REAL,frequent INTEGER,level INTEGER,last TEXT,UNIQUE(subject,chapter,name));
+CREATE TABLE IF NOT EXISTS edges(a INTEGER REFERENCES nodes,b INTEGER REFERENCES nodes,relation TEXT,PRIMARY KEY(a,b,relation));
+CREATE TABLE IF NOT EXISTS questions(id TEXT PRIMARY KEY, fingerprint TEXT UNIQUE,subject TEXT,chapter TEXT,topic INTEGER REFERENCES nodes,data TEXT,verification TEXT,first TEXT,level INTEGER,last TEXT,due TEXT,stage INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS origins(qid TEXT REFERENCES questions,file TEXT REFERENCES files,page INTEGER,box TEXT,PRIMARY KEY(qid,file,page,box));
+CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY,type TEXT,inputs TEXT,query TEXT,config TEXT,created TEXT,status TEXT,result TEXT,error TEXT);
+CREATE TABLE IF NOT EXISTS exams(id TEXT PRIMARY KEY REFERENCES jobs,config TEXT,items TEXT,status TEXT,folder TEXT,created TEXT,score REAL,answer TEXT REFERENCES files,report TEXT);
+CREATE TABLE IF NOT EXISTS attempts(id INTEGER PRIMARY KEY,qid TEXT REFERENCES questions,exam TEXT REFERENCES exams,day TEXT,score REAL,total REAL,detail TEXT,UNIQUE(exam,qid));
+CREATE TABLE IF NOT EXISTS changes(id INTEGER PRIMARY KEY,attempt INTEGER REFERENCES attempts,target TEXT,before INTEGER,after INTEGER,reason TEXT);
+CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY,created TEXT,action TEXT,detail TEXT);
+CREATE INDEX IF NOT EXISTS attempt_q ON attempts(qid,day);
+CREATE INDEX IF NOT EXISTS question_topic ON questions(topic,due);
+PRAGMA user_version=1;
+COMMIT;

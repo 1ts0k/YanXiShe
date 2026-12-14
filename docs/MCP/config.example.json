@@ -1,0 +1,10 @@
+{
+  "resource": "http://127.0.0.1:8767/mcp",
+  "audience": "https://replace-with-exact-resource.example/mcp",
+  "issuer": "https://replace-with-your-issuer.example/",
+  "subject": "replace-with-your-immutable-sub",
+  "jwks": {"keys": [{"kty":"RSA","kid":"replace-me","use":"sig","alg":"RS256","e":"AQAB","n":"replace-with-actual-public-modulus"}]},
+  "scopes": ["study:read","jobs:read"],
+  "download_hosts": ["files.oaiusercontent.com"],
+  "public_download": false
+}

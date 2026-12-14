@@ -1,0 +1,17 @@
+fastapi
+uvicorn
+pymupdf
+playwright
+python-multipart
+sympy
+numpy
+scipy
+pytest
+httpx
+reportlab
+
+mcp==1.30.0
+PyJWT[crypto]==2.15.1
+tzdata
+psutil
+pillow

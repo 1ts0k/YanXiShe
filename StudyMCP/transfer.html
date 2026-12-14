@@ -1,0 +1,462 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>研习室 · 文件传输</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --muted: light-dark(#5d6570, #b8bec7);
+      --edge: light-dark(#dedfe3, #414448);
+      font:
+        14px/1.6 system-ui,
+        "Microsoft YaHei",
+        sans-serif;
+    }
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      padding: 16px;
+      max-width: 620px;
+      margin-inline: auto;
+      overflow-wrap: anywhere;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    svg {
+      width: 24px;
+      height: 24px;
+    }
+    h1 {
+      font-size: 18px;
+      margin: 0;
+    }
+    p {
+      margin: 9px 0;
+      color: var(--muted);
+    }
+    button,
+    a,
+    select,
+    input {
+      font: inherit;
+      color: inherit;
+      min-height: 42px;
+      padding: 8px 12px;
+      border: 1px solid var(--edge);
+      background: none;
+      border-radius: 10px;
+      max-width: 100%;
+    }
+    button,
+    a {
+      cursor: pointer;
+      text-align: center;
+      font-weight: 600;
+      text-decoration: none;
+    }
+    button:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+    .primary {
+      background: light-dark(#16181c, #f4f4f5);
+      color: light-dark(white, #16181c);
+      width: 100%;
+      margin-top: 10px;
+    }
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 12px;
+    }
+    .row > * {
+      flex: 1 1 144px;
+      min-width: 0;
+    }
+    select,
+    input {
+      display: block;
+      width: 100%;
+      margin-top: 4px;
+    }
+    label.check {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 12px;
+    }
+    input[type="checkbox"] {
+      width: 17px;
+      min-height: 17px;
+      margin: 0;
+    }
+    ol {
+      padding-left: 22px;
+    }
+    li {
+      margin-block: 4px;
+    }
+    small {
+      color: var(--muted);
+    }
+    output {
+      display: block;
+      white-space: pre-wrap;
+      padding-top: 10px;
+    }
+    [hidden] {
+      display: none !important;
+    }
+  </style>
+  <header>
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.7"
+      stroke-linejoin="round"
+    >
+      <path
+        d="M12 6Q7 3 2 5v15q5-2 10 1 5-3 10-1V5q-5-2-10 1v15M5 9h4m-4 4h3m7-4h4m-4 4h3"
+      />
+    </svg>
+    <h1 id="title">研习室</h1>
+  </header>
+  <p id="info">正在读取组件信息…</p>
+  <section id="upload" hidden>
+    <div class="row" id="settings">
+      <label>学习日期（可留空）<input type="date" id="day" /></label>
+      <label
+        >科目<select id="subject">
+          <option value="">待识别</option>
+          <option value="HM">高等数学</option>
+          <option value="LA">线性代数</option>
+          <option value="PT">概率论与数理统计</option>
+          <option value="SS">信号与系统</option>
+          <option value="EN">英语</option>
+          <option value="PO">政治</option>
+        </select></label
+      >
+    </div>
+    <div class="row">
+      <button id="library" hidden>从文件库选择</button>
+      <button id="device" hidden>从设备选择</button>
+      <input
+        hidden
+        id="picker"
+        type="file"
+        accept=".pdf,.jpg,.jpeg,.png,.txt,.md"
+      />
+    </div>
+    <ol id="selection"></ol>
+    <label class="check"
+      ><input id="auto" type="checkbox" checked /><span id="option"
+        >创建资料识别任务</span
+      ></label
+    >
+    <p id="consent">
+      提交后，所选原件将经 ChatGPT 保存到电脑。云端处理需另行启动 Worker。
+    </p>
+    <button class="primary" id="submit" disabled>确认归档</button>
+  </section>
+  <section id="download" hidden>
+    <small id="hash"></small>
+    <button class="primary" id="prepare">准备文件并校验</button>
+    <div class="row">
+      <a class="primary" id="save" hidden>保存到设备</a
+      ><button id="share" hidden>系统分享</button>
+    </div>
+  </section>
+  <output id="message" aria-live="polite"></output>
+  <script>
+    "use strict";
+    const el = (id) => document.getElementById(id);
+    const say = (text) => (el("message").textContent = text);
+    const host = () => window.openai;
+    let active = null,
+      files = [],
+      busy = false,
+      fileURL = null;
+    function select(filesIn) {
+      const max = active.exam_id ? 1 : 8;
+      files = [];
+      el("selection").replaceChildren();
+      el("submit").disabled = true;
+      if (!filesIn.length) {
+        say("未选择文件。");
+        return;
+      }
+      if (
+        filesIn.length > max ||
+        filesIn.some(
+          (f) => f.file?.size > 150 * 1024 ** 2 || f.file?.size === 0,
+        )
+      ) {
+        say("请选择 1 至 " + max + " 份非空文件，每份最多 150 MiB。");
+        return;
+      }
+      files = filesIn;
+      for (const f of files) {
+        const li = document.createElement("li");
+        li.textContent = f.fileName || "附件";
+        el("selection").append(li);
+      }
+      el("submit").disabled = false;
+      say("");
+    }
+    function lock(flag) {
+      busy = flag;
+      for (const id of [
+        "day",
+        "subject",
+        "auto",
+        "device",
+        "library",
+        "picker",
+      ])
+        el(id).disabled = flag;
+      el("submit").disabled = flag || !files.length;
+    }
+    el("library").onclick = async () => {
+      if (busy) return;
+      lock(true);
+      try {
+        select((await host().selectFiles()) || []);
+      } catch {
+        select([]);
+        say("无法使用文件库，请尝试从设备选择。");
+      } finally {
+        lock(false);
+      }
+    };
+    el("device").onclick = () => el("picker").click();
+    el("picker").onchange = (e) => {
+      select(
+        Array.from(e.target.files, (file) => ({
+          fileName: file.name,
+          mimeType: file.type,
+          file,
+        })),
+      );
+      e.target.value = "";
+    };
+    el("submit").onclick = async () => {
+      if (busy || !files.length) return;
+      const api = host(),
+        args = {},
+        exam = active.exam_id;
+      if (exam) {
+        args.exam_id = exam;
+        args.auto_grade = el("auto").checked;
+      } else {
+        args.auto_import = el("auto").checked;
+        if (el("day").value) args.study_date = el("day").value;
+        if (el("subject").value) args.subject = el("subject").value;
+      }
+      lock(true);
+      try {
+        say("正在传输所选原件…");
+        args.files = await Promise.all(
+          files.map(async (f) => {
+            const file_id = f.fileId || (await api.uploadFile(f.file)).fileId;
+            if (!file_id) throw Error();
+            const { downloadUrl } = await api.getFileDownloadUrl({
+              fileId: file_id,
+            });
+            if (!downloadUrl?.startsWith("https://")) throw Error();
+            return {
+              file_id,
+              download_url: downloadUrl,
+              ...(f.fileName ? { file_name: f.fileName } : {}),
+              ...(f.mimeType ? { mime_type: f.mimeType } : {}),
+            };
+          }),
+        );
+        const r = await api.callTool(
+          exam ? "upload_exam_answer" : "upload_study_files",
+          args,
+        );
+        const out = r.structuredContent;
+        if (r.isError || !out?.status) throw Error();
+        const rejected = out.rejected_files;
+        const lines = [
+          "已接收 " +
+            out.accepted_files.length +
+            " 份，重复 " +
+            out.duplicate_files.length +
+            " 份，拒绝 " +
+            rejected.length +
+            " 份。",
+        ];
+        for (const f of rejected)
+          lines.push("第 " + (f.index + 1) + " 份 · " + f.code);
+        if (out.job_ids.length)
+          lines.push("任务编号 " + out.job_ids.join("、"));
+        if (!out.job_ids.length && out.source_ids.length)
+          lines.push("资料编号 " + out.source_ids.join("、"));
+        files = [];
+        el("selection").replaceChildren();
+        if (exam && out.source_ids.length) el("upload").hidden = true;
+        say(lines.join("\n"));
+      } catch {
+        say("未能确认接收结果。请先查询收件箱，再决定是否重试。");
+      } finally {
+        lock(false);
+      }
+    };
+    function from64(value) {
+      return Uint8Array.from(atob(value), (s) => s.charCodeAt(0));
+    }
+    function embedded() {
+      const m = host().toolResponseMetadata;
+      const result = m?.mcp_tool_result || m?.call_tool_result || m;
+      const found = result?.content?.find(
+        (c) =>
+          c.type === "resource" &&
+          c.resource?.uri === "study://artifact/" + active.artifact_id,
+      );
+      return found?.resource?.blob;
+    }
+    el("prepare").onclick = async () => {
+      const btn = el("prepare"),
+        a = active;
+      if (busy) return;
+      busy = true;
+      btn.disabled = true;
+      try {
+        const chunks = [],
+          encoded = embedded();
+        if (encoded) chunks.push(from64(encoded));
+        else {
+          const count = Math.ceil(a.size / 1048576);
+          for (let index = 0; index < count; index++) {
+            say("正在接收第 " + (index + 1) + " / " + count + " 段…");
+            const result = await host().callTool("read_artifact_chunk", {
+              artifact_id: a.artifact_id,
+              sha256: a.sha256,
+              index,
+            });
+            const { structuredContent: part, _meta } = result;
+            if (
+              result.isError ||
+              !_meta?.studyChunk ||
+              part.sha256 !== a.sha256 ||
+              part.index !== index ||
+              part.artifact_id !== a.artifact_id
+            )
+              throw Error();
+            const bytes = from64(_meta.studyChunk);
+            if (
+              bytes.length !== part.size ||
+              part.last !== (index === count - 1)
+            )
+              throw Error();
+            chunks.push(bytes);
+          }
+        }
+        const suffix = {
+          "application/pdf": "pdf",
+          "application/json": "json",
+          "text/plain": "txt",
+        }[a.mime_type];
+        if (
+          !suffix ||
+          !/^(paper|grade|report)-J-[a-f0-9]{16}$/.test(a.artifact_id)
+        )
+          throw Error();
+        const file = new File(chunks, a.artifact_id + "." + suffix, {
+          type: a.mime_type,
+        });
+        const digest = await crypto.subtle.digest(
+          "SHA-256",
+          await file.arrayBuffer(),
+        );
+        const sha = Array.from(new Uint8Array(digest), (n) =>
+          n.toString(16).padStart(2, "0"),
+        ).join("");
+        if (sha !== a.sha256 || file.size !== a.size) throw Error();
+        fileURL = URL.createObjectURL(file);
+        const save = el("save");
+        save.href = fileURL;
+        save.download = file.name;
+        save.hidden = false;
+        btn.hidden = true;
+        say("文件校验通过。如果客户端限制保存，请在电脑端打开研习室。");
+        if (navigator.canShare?.({ files: [file] })) {
+          el("share").hidden = false;
+          el("share").onclick = () =>
+            navigator.share({ files: [file] }).catch(() => say("分享未完成。"));
+        }
+      } catch {
+        say("未能取得完整文件或校验失败。请重新取件，或在电脑端打开研习室。");
+      } finally {
+        busy = false;
+        btn.disabled = false;
+      }
+    };
+    window.addEventListener("pagehide", () => {
+      if (fileURL) URL.revokeObjectURL(fileURL);
+    });
+    function start() {
+      const api = host(),
+        out = api?.toolOutput;
+      if (active || !out) return;
+      if (out.artifact_id) {
+        active = out;
+        el("title").textContent = out.artifact_id.startsWith("paper-")
+          ? "无答案试卷"
+          : "学习报告";
+        el("info").textContent =
+          out.artifact_id + " · " + Math.ceil(out.size / 1024) + " KiB";
+        if (out.size > 48 * 1048576) {
+          say("文件超过组件上限，请在电脑端打开研习室。");
+          return;
+        }
+        el("hash").textContent = "SHA-256 · " + out.sha256.slice(0, 16) + "…";
+        el("download").hidden = false;
+      } else if (out.mode === "study" || out.mode === "exam") {
+        const exam = out.mode === "exam";
+        if (exam && !/^J-[a-f0-9]{16}$/.test(out.exam_id)) return;
+        active = out;
+        el("title").textContent = exam ? "提交整份答卷" : "归档学习资料";
+        el("info").textContent = exam
+          ? "考试 " + out.exam_id + " · 请合并为一个文件。交卷后不可替换。"
+          : "最多 8 份 PDF、图片或文本，每份不超过 150 MiB。";
+        if (
+          !api.callTool ||
+          !api.getFileDownloadUrl ||
+          !(api.selectFiles || api.uploadFile)
+        ) {
+          say(
+            "当前客户端未提供文件接口，请使用电脑上的「本机安全上传」或考试管理。",
+          );
+          return;
+        }
+        el("settings").hidden = exam;
+        el("picker").multiple = !exam;
+        el("day").value = out.study_date || "";
+        el("subject").value = out.subject || "";
+        el("library").hidden = !api.selectFiles;
+        el("device").hidden = !api.uploadFile;
+        if (exam) {
+          el("option").textContent = "创建批改任务";
+          el("submit").textContent = "确认交卷";
+        }
+        el("upload").hidden = false;
+      }
+    }
+    window.addEventListener("openai:set_globals", start);
+    start();
+    setTimeout(() => {
+      if (!active)
+        el("info").textContent = "无法读取组件信息。请在电脑端查看任务中心。";
+    }, 4500);
+  </script>
+</html>

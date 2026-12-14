@@ -1,0 +1,4049 @@
+[
+  {
+    "name": "open_study_uploader",
+    "description": "在聊天中打开文件选择器。仅显示表单，需用户选文件并确认。交卷传 exam_id，普通资料可预填日期及科目。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "exam_id": {
+          "type": "string",
+          "pattern": "^J-[0-9a-f]{16}$"
+        },
+        "study_date": {
+          "type": "string",
+          "format": "date",
+          "pattern": "^\\d{4}-\\d\\d-\\d\\d$"
+        },
+        "subject": {
+          "type": "string",
+          "enum": [
+            "HM",
+            "LA",
+            "PT",
+            "SS",
+            "EN",
+            "PO"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": []
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "study",
+            "exam"
+          ]
+        },
+        "exam_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^J-[0-9a-f]{16}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "study_date": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date",
+              "pattern": "^\\d{4}-\\d\\d-\\d\\d$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "subject": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "HM",
+                "LA",
+                "PT",
+                "SS",
+                "EN",
+                "PO"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "mode",
+        "exam_id",
+        "study_date",
+        "subject"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "securitySchemes": [
+      {
+        "type": "oauth2",
+        "scopes": [
+          "sources:upload"
+        ]
+      }
+    ],
+    "_meta": {
+      "securitySchemes": [
+        {
+          "type": "oauth2",
+          "scopes": [
+            "sources:upload"
+          ]
+        }
+      ],
+      "ui": {
+        "resourceUri": "ui://study/transfer-v1.html",
+        "visibility": [
+          "model"
+        ]
+      },
+      "openai/outputTemplate": "ui://study/transfer-v1.html"
+    }
+  },
+  {
+    "name": "read_artifact_chunk",
+    "description": "仅供保存组件按顺序读取已授权产物，按文件摘要核对版本。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "artifact_id": {
+          "type": "string",
+          "pattern": "^(paper|grade|report)-J-[0-9a-f]{16}$"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "index": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 47
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "artifact_id",
+        "sha256",
+        "index"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "artifact_id": {
+          "type": "string",
+          "pattern": "^(paper|grade|report)-J-[0-9a-f]{16}$"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "index": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 47
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1048576
+        },
+        "last": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "artifact_id",
+        "sha256",
+        "index",
+        "size",
+        "last"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "securitySchemes": [
+      {
+        "type": "oauth2",
+        "scopes": [
+          "artifacts:read"
+        ]
+      }
+    ],
+    "_meta": {
+      "securitySchemes": [
+        {
+          "type": "oauth2",
+          "scopes": [
+            "artifacts:read"
+          ]
+        }
+      ],
+      "ui": {
+        "visibility": [
+          "app"
+        ]
+      },
+      "openai/visibility": "private",
+      "openai/widgetAccessible": true
+    }
+  },
+  {
+    "name": "upload_study_files",
+    "description": "用户授权后保存原始附件。默认建解析任务，学习日期须有依据。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "download_url": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 8192
+              },
+              "file_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              },
+              "mime_type": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "file_name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 160
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "download_url",
+              "file_id"
+            ]
+          },
+          "minItems": 1,
+          "maxItems": 8,
+          "uniqueItems": true
+        },
+        "study_date": {
+          "type": "string",
+          "format": "date",
+          "pattern": "^\\d{4}-\\d\\d-\\d\\d$"
+        },
+        "subject": {
+          "type": "string",
+          "enum": [
+            "HM",
+            "LA",
+            "PT",
+            "SS",
+            "EN",
+            "PO"
+          ]
+        },
+        "document_type": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "auto_import": {
+          "type": "boolean",
+          "default": true
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "files"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "source_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        },
+        "accepted_files": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "duplicate_files": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "rejected_files": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "job_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "job_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^J-[0-9a-f]{16}$"
+          }
+        },
+        "status": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "source_ids",
+        "accepted_files",
+        "duplicate_files",
+        "rejected_files",
+        "job_id",
+        "job_ids",
+        "status"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true
+    },
+    "securitySchemes": [
+      {
+        "type": "oauth2",
+        "scopes": [
+          "sources:upload"
+        ]
+      }
+    ],
+    "_meta": {
+      "securitySchemes": [
+        {
+          "type": "oauth2",
+          "scopes": [
+            "sources:upload"
+          ]
+        }
+      ],
+      "openai/fileParams": [
+        "files"
+      ],
+      "ui": {
+        "visibility": [
+          "model",
+          "app"
+        ]
+      },
+      "openai/widgetAccessible": true
+    }
+  },
+  {
+    "name": "upload_exam_answer",
+    "description": "交卷并绑定已有考试。整卷合为一份附件。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "download_url": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 8192
+              },
+              "file_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              },
+              "mime_type": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "file_name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 160
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "download_url",
+              "file_id"
+            ]
+          },
+          "minItems": 1,
+          "maxItems": 1,
+          "uniqueItems": true
+        },
+        "exam_id": {
+          "type": "string",
+          "pattern": "^J-[0-9a-f]{16}$"
+        },
+        "auto_grade": {
+          "type": "boolean",
+          "default": true
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "files",
+        "exam_id"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "source_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        },
+        "accepted_files": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "duplicate_files": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "rejected_files": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "job_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "job_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^J-[0-9a-f]{16}$"
+          }
+        },
+        "status": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "source_ids",
+        "accepted_files",
+        "duplicate_files",
+        "rejected_files",
+        "job_id",
+        "job_ids",
+        "status"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true
+    },
+    "securitySchemes": [
+      {
+        "type": "oauth2",
+        "scopes": [
+          "sources:upload",
+          "grading:create"
+        ]
+      }
+    ],
+    "_meta": {
+      "securitySchemes": [
+        {
+          "type": "oauth2",
+          "scopes": [
+            "sources:upload",
+            "grading:create"
+          ]
+        }
+      ],
+      "openai/fileParams": [
+        "files"
+      ],
+      "ui": {
+        "visibility": [
+          "model",
+          "app"
+        ]
+      },
+      "openai/widgetAccessible": true
+    }
+  },
+  {
+    "name": "list_study_sources",
+    "description": "归档资料和识别状态",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "default": 30
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000,
+          "default": 0
+        },
+        "subject": {
+          "type": "string",
+          "enum": [
+            "HM",
+            "LA",
+            "PT",
+            "SS",
+            "EN",
+            "PO"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": []
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "items"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "securitySchemes": [
+      {
+        "type": "oauth2",
+        "scopes": [
+          "sources:read"
+        ]
+      }
+    ],
+    "_meta": {
+      "securitySchemes": [
+        {
+          "type": "oauth2",
+          "scopes": [
+            "sources:read"
+          ]
+        }
+      ],
+      "ui": {
+        "visibility": [
+          "model"
+        ]
+      }
+    }
+  },
+  {
+    "name": "get_source_detail",
+    "description": "查看归档、知识点及关联题号",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "source_id": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "source_id"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "source"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "securitySchemes": [
+      {
+        "type": "oauth2",
+        "scopes": [
+          "sources:read"
+        ]
+      }
+    ],
+    "_meta": {
+      "securitySchemes": [
+        {
+          "type": "oauth2",
+          "scopes": [
+            "sources:read"
+          ]
+        }
+      ],
+      "ui": {
+        "visibility": [
+          "model"
+        ]
+      }
+    }
+  },
+  {
+    "name": "import_study_pdf",
+    "description": "为已保存的资料创建解析任务，已有任务返回原编号。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "source_id": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "study_date": {
+          "type": "string",
+          "format": "date",
+          "pattern": "^\\d{4}-\\d\\d-\\d\\d$"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "source_id"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "job_id": {
+          "type": "string",
+          "pattern": "^J-[0-9a-f]{16}$"
+        },
+        "status": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "task_type": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "current_stage": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "created_at": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "started_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "finished_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "completed_steps": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "retry_count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "awaiting_review": {
+          "type": "boolean"
+        },
+        "error_code": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "error_message": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "next_job_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "artifact_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "job_id",
+        "status",
+        "task_type",
+        "current_stage",
+        "created_at",
+        "started_at",
+        "finished_at",
+        "completed_steps",
+        "retry_count",
+        "awaiting_review",
+        "error_code",
+        "error_message",
+        "next_job_id",
+        "artifact_ids"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "securitySchemes": [
+      {
+        "type": "oauth2",
+        "scopes": [
+          "sources:upload"
+        ]
+      }
+    ],
+    "_meta": {
+      "securitySchemes": [
+        {
+          "type": "oauth2",
+          "scopes": [
+            "sources:upload"
+          ]
+        }
+      ],
+      "ui": {
+        "visibility": [
+          "model"
+        ]
+      }
+    }
+  },
+  {
+    "name": "get_daily_report",
+    "description": "查询指定日期的分科日志、练习及汇报",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "date": {
+          "type": "string",
+          "format": "date",
+          "pattern": "^\\d{4}-\\d\\d-\\d\\d$"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "date"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "report": {
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "report"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "securitySchemes": [
+      {
+        "type": "oauth2",
+        "scopes": [
+          "study:read"
+        ]
+      }
+    ],
+    "_meta": {
+      "securitySchemes": [
+        {
+          "type": "oauth2",
+          "scopes": [
+            "study:read"
+          ]
+        }
+      ],
+      "ui": {
+        "visibility": [
+          "model"
+        ]
+      }
+    }
+  },
+  {
+    "name": "get_study_summary",
+    "description": "查询区间时长、学习天数和缺失记录",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "start_date": {
+          "type": "string",
+          "format": "date",
+          "pattern": "^\\d{4}-\\d\\d-\\d\\d$"
+        },
+        "end_date": {
+          "type": "string",
+          "format": "date",
+          "pattern": "^\\d{4}-\\d\\d-\\d\\d$"
+        },
+        "subject": {
+          "type": "string",
+          "enum": [
+            "HM",
+            "LA",
+            "PT",
+            "SS",
+            "EN",
+            "PO"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "start_date",
+        "end_date"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "summary": {
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "summary"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "securitySchemes": [
+      {
+        "type": "oauth2",
+        "scopes": [
+          "study:read"
+        ]
+      }
+    ],
+    "_meta": {
+      "securitySchemes": [
+        {
+          "type": "oauth2",
+          "scopes": [
+            "study:read"
+          ]
+        }
+      ],
+      "ui": {
+        "visibility": [
+          "model"
+        ]
+      }
+    }
+  },
+  {
+    "name": "get_study_progress",
+    "description": "各科学习章节及待评估节点",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "subject": {
+          "type": "string",
+          "enum": [
+            "HM",
+            "LA",
+            "PT",
+            "SS",
+            "EN",
+            "PO"
+          ]
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "default": 30
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000,
+          "default": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": []
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "items"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "securitySchemes": [
+      {
+        "type": "oauth2",
+        "scopes": [
+          "study:read"
+        ]
+      }
+    ],
+    "_meta": {
+      "securitySchemes": [
+        {
+          "type": "oauth2",
+          "scopes": [
+            "study:read"
+          ]
+        }
+      ],
+      "ui": {
+        "visibility": [
+          "model"
+        ]
+      }
+    }
+  },
+  {
+    "name": "get_weak_points",
+    "description": "薄弱知识与失分依据",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "subject": {
+          "type": "string",
+          "enum": [
+            "HM",
+            "LA",
+            "PT",
+            "SS",
+            "EN",
+            "PO"
+          ]
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "default": 30
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000,
+          "default": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": []
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "items"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "securitySchemes": [
+      {
+        "type": "oauth2",
+        "scopes": [
+          "mastery:read"
+        ]
+      }
+    ],
+    "_meta": {
+      "securitySchemes": [
+        {
+          "type": "oauth2",
+          "scopes": [
+            "mastery:read"
+          ]
+        }
+      ],
+      "ui": {
+        "visibility": [
+          "model"
+        ]
+      }
+    }
+  },
+  {
+    "name": "get_mastery_report",
+    "description": "掌握等级和历次变化",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "subject": {
+          "type": "string",
+          "enum": [
+            "HM",
+            "LA",
+            "PT",
+            "SS",
+            "EN",
+            "PO"
+          ]
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "default": 30
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000,
+          "default": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": []
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "items"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "securitySchemes": [
+      {
+        "type": "oauth2",
+        "scopes": [
+          "mastery:read"
+        ]
+      }
+    ],
+    "_meta": {
+      "securitySchemes": [
+        {
+          "type": "oauth2",
+          "scopes": [
+            "mastery:read"
+          ]
+        }
+      ],
+      "ui": {
+        "visibility": [
+          "model"
+        ]
+      }
+    }
+  },
+  {
+    "name": "get_due_reviews",
+    "description": "按间隔安排的到期题与知识点",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "subject": {
+          "type": "string",
+          "enum": [
+            "HM",
+            "LA",
+            "PT",
+            "SS",
+            "EN",
+            "PO"
+          ]
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "default": 30
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000,
+          "default": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": []
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "items"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "securitySchemes": [
+      {
+        "type": "oauth2",
+        "scopes": [
+          "mastery:read"
+        ]
+      }
+    ],
+    "_meta": {
+      "securitySchemes": [
+        {
+          "type": "oauth2",
+          "scopes": [
+            "mastery:read"
+          ]
+        }
+      ],
+      "ui": {
+        "visibility": [
+          "model"
+        ]
+      }
+    }
+  },
+  {
+    "name": "get_study_plan",
+    "description": "已保存的备考目标及次日计划",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false,
+      "required": []
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "plan": {
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "plan"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "securitySchemes": [
+      {
+        "type": "oauth2",
+        "scopes": [
+          "study:read"
+        ]
+      }
+    ],
+    "_meta": {
+      "securitySchemes": [
+        {
+          "type": "oauth2",
+          "scopes": [
+            "study:read"
+          ]
+        }
+      ],
+      "ui": {
+        "visibility": [
+          "model"
+        ]
+      }
+    }
+  },
+  {
+    "name": "submit_daily_report",
+    "description": "追加每日汇报，修订保留版本。完成率用 0 到 100。未知字段省略。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "study_date": {
+          "type": "string",
+          "format": "date",
+          "pattern": "^\\d{4}-\\d\\d-\\d\\d$"
+        },
+        "live_study_status": {
+          "type": "string",
+          "enum": [
+            "已直播",
+            "未直播",
+            "未知"
+          ]
+        },
+        "effective_study_minutes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1440
+        },
+        "subject_records": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "subject": {
+                "type": "string",
+                "enum": [
+                  "HM",
+                  "LA",
+                  "PT",
+                  "SS",
+                  "EN",
+                  "PO"
+                ]
+              },
+              "minutes": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1440
+              },
+              "content": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000
+              },
+              "card_reviews": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9999
+              },
+              "chapters": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 500
+                },
+                "minItems": 1,
+                "maxItems": 100,
+                "uniqueItems": true
+              },
+              "knowledge_points": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 500
+                },
+                "minItems": 1,
+                "maxItems": 100,
+                "uniqueItems": true
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "subject"
+            ]
+          },
+          "minItems": 1,
+          "maxItems": 6,
+          "uniqueItems": true
+        },
+        "completed_tasks": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "minItems": 1,
+          "maxItems": 100,
+          "uniqueItems": true
+        },
+        "unfinished_tasks": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "minItems": 1,
+          "maxItems": 100,
+          "uniqueItems": true
+        },
+        "plan_completion": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "non_study_phone_minutes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1440
+        },
+        "focus_quality": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "difficulties": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "archive_status": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "tomorrow_plan": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "procrastination": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "study_date"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "study_date": {
+          "type": "string",
+          "format": "date",
+          "pattern": "^\\d{4}-\\d\\d-\\d\\d$"
+        },
+        "duplicate": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "study_date",
+        "duplicate"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "securitySchemes": [
+      {
+        "type": "oauth2",
+        "scopes": [
+          "study:write"
+        ]
+      }
+    ],
+    "_meta": {
+      "securitySchemes": [
+        {
+          "type": "oauth2",
+          "scopes": [
+            "study:write"
+          ]
+        }
+      ],
+      "ui": {
+        "visibility": [
+          "model"
+        ]
+      }
+    }
+  },
+  {
+    "name": "get_accountability_summary",
+    "description": "学习趋势、直播、手机使用和连续天数",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "start_date": {
+          "type": "string",
+          "format": "date",
+          "pattern": "^\\d{4}-\\d\\d-\\d\\d$"
+        },
+        "end_date": {
+          "type": "string",
+          "format": "date",
+          "pattern": "^\\d{4}-\\d\\d-\\d\\d$"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "start_date",
+        "end_date"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "summary": {
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "summary"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "securitySchemes": [
+      {
+        "type": "oauth2",
+        "scopes": [
+          "study:read"
+        ]
+      }
+    ],
+    "_meta": {
+      "securitySchemes": [
+        {
+          "type": "oauth2",
+          "scopes": [
+            "study:read"
+          ]
+        }
+      ],
+      "ui": {
+        "visibility": [
+          "model"
+        ]
+      }
+    }
+  },
+  {
+    "name": "generate_study_report",
+    "description": "按日、周或月创建学习分析任务",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "period": {
+          "type": "string",
+          "enum": [
+            "daily",
+            "weekly",
+            "monthly"
+          ]
+        },
+        "end_date": {
+          "type": "string",
+          "format": "date",
+          "pattern": "^\\d{4}-\\d\\d-\\d\\d$"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "period",
+        "end_date"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "job_id": {
+          "type": "string",
+          "pattern": "^J-[0-9a-f]{16}$"
+        },
+        "status": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "task_type": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "current_stage": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "created_at": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "started_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "finished_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "completed_steps": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "retry_count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "awaiting_review": {
+          "type": "boolean"
+        },
+        "error_code": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "error_message": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "next_job_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "artifact_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "job_id",
+        "status",
+        "task_type",
+        "current_stage",
+        "created_at",
+        "started_at",
+        "finished_at",
+        "completed_steps",
+        "retry_count",
+        "awaiting_review",
+        "error_code",
+        "error_message",
+        "next_job_id",
+        "artifact_ids"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "securitySchemes": [
+      {
+        "type": "oauth2",
+        "scopes": [
+          "reports:create",
+          "study:read"
+        ]
+      }
+    ],
+    "_meta": {
+      "securitySchemes": [
+        {
+          "type": "oauth2",
+          "scopes": [
+            "reports:create",
+            "study:read"
+          ]
+        }
+      ],
+      "ui": {
+        "visibility": [
+          "model"
+        ]
+      }
+    }
+  },
+  {
+    "name": "search_questions",
+    "description": "按题干、科目、考点与作答史检索公开题目，无答案。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "subject": {
+          "type": "string",
+          "enum": [
+            "HM",
+            "LA",
+            "PT",
+            "SS",
+            "EN",
+            "PO"
+          ]
+        },
+        "chapter": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "knowledge_point_id": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "keyword": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "difficulty": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5
+        },
+        "mastery_level": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5
+        },
+        "error_type": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "first_study_date": {
+          "type": "string",
+          "format": "date",
+          "pattern": "^\\d{4}-\\d\\d-\\d\\d$"
+        },
+        "last_review_date": {
+          "type": "string",
+          "format": "date",
+          "pattern": "^\\d{4}-\\d\\d-\\d\\d$"
+        },
+        "source_type": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "sort": {
+          "type": "string",
+          "enum": [
+            "due",
+            "first",
+            "last",
+            "difficulty"
+          ]
+        },
+        "descending": {
+          "type": "boolean"
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "default": 30
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000,
+          "default": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": []
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "items"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "securitySchemes": [
+      {
+        "type": "oauth2",
+        "scopes": [
+          "questions:read"
+        ]
+      }
+    ],
+    "_meta": {
+      "securitySchemes": [
+        {
+          "type": "oauth2",
+          "scopes": [
+            "questions:read"
+          ]
+        }
+      ],
+      "ui": {
+        "visibility": [
+          "model"
+        ]
+      }
+    }
+  },
+  {
+    "name": "get_question_detail",
+    "description": "查看题干、考点和作答摘要，不提供解答。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "question_id": {
+          "type": "string",
+          "pattern": "^(HM|LA|PT|SS|EN|PO)-[0-9A-F]{12}$"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "question_id"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "question": {
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "question"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "securitySchemes": [
+      {
+        "type": "oauth2",
+        "scopes": [
+          "questions:read"
+        ]
+      }
+    ],
+    "_meta": {
+      "securitySchemes": [
+        {
+          "type": "oauth2",
+          "scopes": [
+            "questions:read"
+          ]
+        }
+      ],
+      "ui": {
+        "visibility": [
+          "model"
+        ]
+      }
+    }
+  },
+  {
+    "name": "get_related_questions",
+    "description": "查看同考点、相关变式和综合题",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "question_id": {
+          "type": "string",
+          "pattern": "^(HM|LA|PT|SS|EN|PO)-[0-9A-F]{12}$"
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "default": 30
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000,
+          "default": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "question_id"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "items"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "securitySchemes": [
+      {
+        "type": "oauth2",
+        "scopes": [
+          "questions:read"
+        ]
+      }
+    ],
+    "_meta": {
+      "securitySchemes": [
+        {
+          "type": "oauth2",
+          "scopes": [
+            "questions:read"
+          ]
+        }
+      ],
+      "ui": {
+        "visibility": [
+          "model"
+        ]
+      }
+    }
+  },
+  {
+    "name": "get_knowledge_relations",
+    "description": "节点前置依赖及跨章关系",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "knowledge_point_id": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "default": 30
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000,
+          "default": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "knowledge_point_id"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "items"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "securitySchemes": [
+      {
+        "type": "oauth2",
+        "scopes": [
+          "questions:read"
+        ]
+      }
+    ],
+    "_meta": {
+      "securitySchemes": [
+        {
+          "type": "oauth2",
+          "scopes": [
+            "questions:read"
+          ]
+        }
+      ],
+      "ui": {
+        "visibility": [
+          "model"
+        ]
+      }
+    }
+  },
+  {
+    "name": "generate_variants",
+    "description": "基于指定题目异步改编并盲验",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "question_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^(HM|LA|PT|SS|EN|PO)-[0-9A-F]{12}$"
+          },
+          "minItems": 1,
+          "maxItems": 100,
+          "uniqueItems": true
+        },
+        "variant_modes": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "数值变式",
+              "条件变式",
+              "逆向变式",
+              "参数变式",
+              "反例构造",
+              "多题融合",
+              "跨章节综合",
+              "AI原创"
+            ]
+          },
+          "minItems": 1,
+          "maxItems": 100,
+          "uniqueItems": true
+        },
+        "question_count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "difficulty": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 150
+        },
+        "learned_scope_only": {
+          "const": true,
+          "type": "boolean"
+        },
+        "allow_cross_chapter": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "question_ids",
+        "variant_modes",
+        "question_count"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "job_id": {
+          "type": "string",
+          "pattern": "^J-[0-9a-f]{16}$"
+        },
+        "status": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "task_type": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "current_stage": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "created_at": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "started_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "finished_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "completed_steps": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "retry_count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "awaiting_review": {
+          "type": "boolean"
+        },
+        "error_code": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "error_message": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "next_job_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "artifact_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "job_id",
+        "status",
+        "task_type",
+        "current_stage",
+        "created_at",
+        "started_at",
+        "finished_at",
+        "completed_steps",
+        "retry_count",
+        "awaiting_review",
+        "error_code",
+        "error_message",
+        "next_job_id",
+        "artifact_ids"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "securitySchemes": [
+      {
+        "type": "oauth2",
+        "scopes": [
+          "exams:create",
+          "questions:read"
+        ]
+      }
+    ],
+    "_meta": {
+      "securitySchemes": [
+        {
+          "type": "oauth2",
+          "scopes": [
+            "exams:create",
+            "questions:read"
+          ]
+        }
+      ],
+      "ui": {
+        "visibility": [
+          "model"
+        ]
+      }
+    }
+  },
+  {
+    "name": "generate_exam",
+    "description": "按已学范围创建个性化考试，周月测限数学或 SS，比例按百分数。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "exam_type": {
+          "type": "string",
+          "enum": [
+            "周测",
+            "月测",
+            "专项"
+          ]
+        },
+        "subject": {
+          "type": "string",
+          "enum": [
+            "HM",
+            "LA",
+            "PT",
+            "SS",
+            "EN",
+            "PO",
+            "数学"
+          ]
+        },
+        "exam_date": {
+          "type": "string",
+          "format": "date",
+          "pattern": "^\\d{4}-\\d\\d-\\d\\d$"
+        },
+        "duration_minutes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 360
+        },
+        "total_score": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000,
+          "default": 100
+        },
+        "knowledge_point_ids": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "minItems": 1,
+          "maxItems": 100,
+          "uniqueItems": true
+        },
+        "weak_point_priority": {
+          "type": "boolean"
+        },
+        "new_knowledge_ratio": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "historical_knowledge_ratio": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "novel_question_ratio": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "excluded_question_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^(HM|LA|PT|SS|EN|PO)-[0-9A-F]{12}$"
+          },
+          "minItems": 1,
+          "maxItems": 100,
+          "uniqueItems": true
+        },
+        "variant_modes": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "原题复现",
+              "数值变式",
+              "条件变式",
+              "逆向变式",
+              "参数变式",
+              "反例构造",
+              "多题融合",
+              "跨章节综合",
+              "AI原创"
+            ]
+          },
+          "minItems": 1,
+          "maxItems": 100,
+          "uniqueItems": true
+        },
+        "question_count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "default": 5
+        },
+        "difficulty": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 150
+        },
+        "learned_scope_only": {
+          "const": true,
+          "type": "boolean"
+        },
+        "allow_cross_chapter": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "exam_type",
+        "subject",
+        "exam_date"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "job_id": {
+          "type": "string",
+          "pattern": "^J-[0-9a-f]{16}$"
+        },
+        "status": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "task_type": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "current_stage": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "created_at": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "started_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "finished_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "completed_steps": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "retry_count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "awaiting_review": {
+          "type": "boolean"
+        },
+        "error_code": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "error_message": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "next_job_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "artifact_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "job_id",
+        "status",
+        "task_type",
+        "current_stage",
+        "created_at",
+        "started_at",
+        "finished_at",
+        "completed_steps",
+        "retry_count",
+        "awaiting_review",
+        "error_code",
+        "error_message",
+        "next_job_id",
+        "artifact_ids"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "securitySchemes": [
+      {
+        "type": "oauth2",
+        "scopes": [
+          "exams:create"
+        ]
+      }
+    ],
+    "_meta": {
+      "securitySchemes": [
+        {
+          "type": "oauth2",
+          "scopes": [
+            "exams:create"
+          ]
+        }
+      ],
+      "ui": {
+        "visibility": [
+          "model"
+        ]
+      }
+    }
+  },
+  {
+    "name": "verify_questions",
+    "description": "创建独立盲解与复核任务",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "question_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^(HM|LA|PT|SS|EN|PO)-[0-9A-F]{12}$"
+          },
+          "minItems": 1,
+          "maxItems": 100,
+          "uniqueItems": true
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "question_ids"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "job_id": {
+          "type": "string",
+          "pattern": "^J-[0-9a-f]{16}$"
+        },
+        "status": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "task_type": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "current_stage": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "created_at": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "started_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "finished_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "completed_steps": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "retry_count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "awaiting_review": {
+          "type": "boolean"
+        },
+        "error_code": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "error_message": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "next_job_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "artifact_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "job_id",
+        "status",
+        "task_type",
+        "current_stage",
+        "created_at",
+        "started_at",
+        "finished_at",
+        "completed_steps",
+        "retry_count",
+        "awaiting_review",
+        "error_code",
+        "error_message",
+        "next_job_id",
+        "artifact_ids"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "securitySchemes": [
+      {
+        "type": "oauth2",
+        "scopes": [
+          "exams:create",
+          "questions:read"
+        ]
+      }
+    ],
+    "_meta": {
+      "securitySchemes": [
+        {
+          "type": "oauth2",
+          "scopes": [
+            "exams:create",
+            "questions:read"
+          ]
+        }
+      ],
+      "ui": {
+        "visibility": [
+          "model"
+        ]
+      }
+    }
+  },
+  {
+    "name": "list_exams",
+    "description": "考试和公开状态",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "default": 30
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000,
+          "default": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": []
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "items"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "securitySchemes": [
+      {
+        "type": "oauth2",
+        "scopes": [
+          "exams:read"
+        ]
+      }
+    ],
+    "_meta": {
+      "securitySchemes": [
+        {
+          "type": "oauth2",
+          "scopes": [
+            "exams:read"
+          ]
+        }
+      ],
+      "ui": {
+        "visibility": [
+          "model"
+        ]
+      }
+    }
+  },
+  {
+    "name": "get_exam_detail",
+    "description": "查询考试日期、时长、总分与状态",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "exam_id": {
+          "type": "string",
+          "pattern": "^J-[0-9a-f]{16}$"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "exam_id"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "exam": {
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "exam"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "securitySchemes": [
+      {
+        "type": "oauth2",
+        "scopes": [
+          "exams:read"
+        ]
+      }
+    ],
+    "_meta": {
+      "securitySchemes": [
+        {
+          "type": "oauth2",
+          "scopes": [
+            "exams:read"
+          ]
+        }
+      ],
+      "ui": {
+        "visibility": [
+          "model"
+        ]
+      }
+    }
+  },
+  {
+    "name": "get_exam_paper",
+    "description": "获取已验证的无答案试卷 PDF",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "exam_id": {
+          "type": "string",
+          "pattern": "^J-[0-9a-f]{16}$"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "exam_id"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "artifact_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "mime_type": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "delivery": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "artifact_id",
+        "mime_type",
+        "size",
+        "sha256",
+        "delivery"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "securitySchemes": [
+      {
+        "type": "oauth2",
+        "scopes": [
+          "exams:read",
+          "artifacts:read"
+        ]
+      }
+    ],
+    "_meta": {
+      "securitySchemes": [
+        {
+          "type": "oauth2",
+          "scopes": [
+            "exams:read",
+            "artifacts:read"
+          ]
+        }
+      ],
+      "ui": {
+        "resourceUri": "ui://study/transfer-v1.html",
+        "visibility": [
+          "model"
+        ]
+      },
+      "openai/outputTemplate": "ui://study/transfer-v1.html"
+    }
+  },
+  {
+    "name": "grade_exam",
+    "description": "批改与考试绑定的整份答卷",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "exam_id": {
+          "type": "string",
+          "pattern": "^J-[0-9a-f]{16}$"
+        },
+        "source_id": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "exam_id",
+        "source_id"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "job_id": {
+          "type": "string",
+          "pattern": "^J-[0-9a-f]{16}$"
+        },
+        "status": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "task_type": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "current_stage": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "created_at": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "started_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "finished_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "completed_steps": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "retry_count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "awaiting_review": {
+          "type": "boolean"
+        },
+        "error_code": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "error_message": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "next_job_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "artifact_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "job_id",
+        "status",
+        "task_type",
+        "current_stage",
+        "created_at",
+        "started_at",
+        "finished_at",
+        "completed_steps",
+        "retry_count",
+        "awaiting_review",
+        "error_code",
+        "error_message",
+        "next_job_id",
+        "artifact_ids"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "securitySchemes": [
+      {
+        "type": "oauth2",
+        "scopes": [
+          "grading:create"
+        ]
+      }
+    ],
+    "_meta": {
+      "securitySchemes": [
+        {
+          "type": "oauth2",
+          "scopes": [
+            "grading:create"
+          ]
+        }
+      ],
+      "ui": {
+        "visibility": [
+          "model"
+        ]
+      }
+    }
+  },
+  {
+    "name": "get_exam_results",
+    "description": "逐题、考点、用时和等级变化",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "exam_id": {
+          "type": "string",
+          "pattern": "^J-[0-9a-f]{16}$"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "exam_id"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "report": {
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "report"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "securitySchemes": [
+      {
+        "type": "oauth2",
+        "scopes": [
+          "exams:read"
+        ]
+      }
+    ],
+    "_meta": {
+      "securitySchemes": [
+        {
+          "type": "oauth2",
+          "scopes": [
+            "exams:read"
+          ]
+        }
+      ],
+      "ui": {
+        "visibility": [
+          "model"
+        ]
+      }
+    }
+  },
+  {
+    "name": "get_exam_analysis",
+    "description": "诊断、历史对比及复习建议",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "exam_id": {
+          "type": "string",
+          "pattern": "^J-[0-9a-f]{16}$"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "exam_id"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "report": {
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "report"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "securitySchemes": [
+      {
+        "type": "oauth2",
+        "scopes": [
+          "exams:read"
+        ]
+      }
+    ],
+    "_meta": {
+      "securitySchemes": [
+        {
+          "type": "oauth2",
+          "scopes": [
+            "exams:read"
+          ]
+        }
+      ],
+      "ui": {
+        "visibility": [
+          "model"
+        ]
+      }
+    }
+  },
+  {
+    "name": "get_task_status",
+    "description": "查询真实任务状态及下一任务",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "job_id": {
+          "type": "string",
+          "pattern": "^J-[0-9a-f]{16}$"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "job_id"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "job_id": {
+          "type": "string",
+          "pattern": "^J-[0-9a-f]{16}$"
+        },
+        "status": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "task_type": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "current_stage": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "created_at": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "started_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "finished_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "completed_steps": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "retry_count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "awaiting_review": {
+          "type": "boolean"
+        },
+        "error_code": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "error_message": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "next_job_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "artifact_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "job_id",
+        "status",
+        "task_type",
+        "current_stage",
+        "created_at",
+        "started_at",
+        "finished_at",
+        "completed_steps",
+        "retry_count",
+        "awaiting_review",
+        "error_code",
+        "error_message",
+        "next_job_id",
+        "artifact_ids"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "securitySchemes": [
+      {
+        "type": "oauth2",
+        "scopes": [
+          "jobs:read"
+        ]
+      }
+    ],
+    "_meta": {
+      "securitySchemes": [
+        {
+          "type": "oauth2",
+          "scopes": [
+            "jobs:read"
+          ]
+        }
+      ],
+      "ui": {
+        "visibility": [
+          "model"
+        ]
+      }
+    }
+  },
+  {
+    "name": "get_task_result",
+    "description": "查询安全的任务结果摘要，不含答案",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "job_id": {
+          "type": "string",
+          "pattern": "^J-[0-9a-f]{16}$"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "job_id"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "task": {
+          "type": "object",
+          "properties": {
+            "job_id": {
+              "type": "string",
+              "pattern": "^J-[0-9a-f]{16}$"
+            },
+            "status": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            },
+            "task_type": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            },
+            "current_stage": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            },
+            "created_at": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            },
+            "started_at": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "finished_at": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "completed_steps": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500
+              }
+            },
+            "retry_count": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "awaiting_review": {
+              "type": "boolean"
+            },
+            "error_code": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "error_message": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "next_job_id": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "artifact_ids": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "result": {
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "task",
+        "result"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "securitySchemes": [
+      {
+        "type": "oauth2",
+        "scopes": [
+          "jobs:read"
+        ]
+      }
+    ],
+    "_meta": {
+      "securitySchemes": [
+        {
+          "type": "oauth2",
+          "scopes": [
+            "jobs:read"
+          ]
+        }
+      ],
+      "ui": {
+        "visibility": [
+          "model"
+        ]
+      }
+    }
+  },
+  {
+    "name": "list_tasks",
+    "description": "查询队列，可按英文状态筛选",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "default": 30
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000,
+          "default": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": []
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "items"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "securitySchemes": [
+      {
+        "type": "oauth2",
+        "scopes": [
+          "jobs:read"
+        ]
+      }
+    ],
+    "_meta": {
+      "securitySchemes": [
+        {
+          "type": "oauth2",
+          "scopes": [
+            "jobs:read"
+          ]
+        }
+      ],
+      "ui": {
+        "visibility": [
+          "model"
+        ]
+      }
+    }
+  },
+  {
+    "name": "cancel_task",
+    "description": "取消待执行或受管执行中的任务",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "job_id": {
+          "type": "string",
+          "pattern": "^J-[0-9a-f]{16}$"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "job_id"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "job_id": {
+          "type": "string",
+          "pattern": "^J-[0-9a-f]{16}$"
+        },
+        "status": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "task_type": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "current_stage": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "created_at": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "started_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "finished_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "completed_steps": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "retry_count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "awaiting_review": {
+          "type": "boolean"
+        },
+        "error_code": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "error_message": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "next_job_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "artifact_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "job_id",
+        "status",
+        "task_type",
+        "current_stage",
+        "created_at",
+        "started_at",
+        "finished_at",
+        "completed_steps",
+        "retry_count",
+        "awaiting_review",
+        "error_code",
+        "error_message",
+        "next_job_id",
+        "artifact_ids"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "securitySchemes": [
+      {
+        "type": "oauth2",
+        "scopes": [
+          "jobs:cancel"
+        ]
+      }
+    ],
+    "_meta": {
+      "securitySchemes": [
+        {
+          "type": "oauth2",
+          "scopes": [
+            "jobs:cancel"
+          ]
+        }
+      ],
+      "ui": {
+        "visibility": [
+          "model"
+        ]
+      }
+    }
+  },
+  {
+    "name": "retry_task",
+    "description": "重试失败或中断的任务，最多三次",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "job_id": {
+          "type": "string",
+          "pattern": "^J-[0-9a-f]{16}$"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "job_id"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "job_id": {
+          "type": "string",
+          "pattern": "^J-[0-9a-f]{16}$"
+        },
+        "status": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "task_type": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "current_stage": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "created_at": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "started_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "finished_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "completed_steps": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "retry_count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "awaiting_review": {
+          "type": "boolean"
+        },
+        "error_code": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "error_message": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "next_job_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "artifact_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "job_id",
+        "status",
+        "task_type",
+        "current_stage",
+        "created_at",
+        "started_at",
+        "finished_at",
+        "completed_steps",
+        "retry_count",
+        "awaiting_review",
+        "error_code",
+        "error_message",
+        "next_job_id",
+        "artifact_ids"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "securitySchemes": [
+      {
+        "type": "oauth2",
+        "scopes": [
+          "jobs:retry"
+        ]
+      }
+    ],
+    "_meta": {
+      "securitySchemes": [
+        {
+          "type": "oauth2",
+          "scopes": [
+            "jobs:retry"
+          ]
+        }
+      ],
+      "ui": {
+        "visibility": [
+          "model"
+        ]
+      }
+    }
+  },
+  {
+    "name": "list_artifacts",
+    "description": "按考试或任务查询可获取的产物",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "job_id": {
+          "type": "string",
+          "pattern": "^J-[0-9a-f]{16}$"
+        },
+        "exam_id": {
+          "type": "string",
+          "pattern": "^J-[0-9a-f]{16}$"
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "default": 30
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000,
+          "default": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": []
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "items"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "securitySchemes": [
+      {
+        "type": "oauth2",
+        "scopes": [
+          "artifacts:read"
+        ]
+      }
+    ],
+    "_meta": {
+      "securitySchemes": [
+        {
+          "type": "oauth2",
+          "scopes": [
+            "artifacts:read"
+          ]
+        }
+      ],
+      "ui": {
+        "visibility": [
+          "model"
+        ]
+      }
+    }
+  },
+  {
+    "name": "get_artifact",
+    "description": "用产物编号获取公开试卷或已解锁报告",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "artifact_id": {
+          "type": "string",
+          "pattern": "^(paper|grade|report)-J-[0-9a-f]{16}$"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "artifact_id"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "artifact_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "mime_type": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "delivery": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "artifact_id",
+        "mime_type",
+        "size",
+        "sha256",
+        "delivery"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "securitySchemes": [
+      {
+        "type": "oauth2",
+        "scopes": [
+          "artifacts:read"
+        ]
+      }
+    ],
+    "_meta": {
+      "securitySchemes": [
+        {
+          "type": "oauth2",
+          "scopes": [
+            "artifacts:read"
+          ]
+        }
+      ],
+      "ui": {
+        "resourceUri": "ui://study/transfer-v1.html",
+        "visibility": [
+          "model"
+        ]
+      },
+      "openai/outputTemplate": "ui://study/transfer-v1.html"
+    }
+  },
+  {
+    "name": "get_pending_reviews",
+    "description": "待人工确认的任务。确认仅限本地。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "default": 30
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000,
+          "default": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": []
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "items"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "securitySchemes": [
+      {
+        "type": "oauth2",
+        "scopes": [
+          "reviews:read"
+        ]
+      }
+    ],
+    "_meta": {
+      "securitySchemes": [
+        {
+          "type": "oauth2",
+          "scopes": [
+            "reviews:read"
+          ]
+        }
+      ],
+      "ui": {
+        "visibility": [
+          "model"
+        ]
+      }
+    }
+  }
+]

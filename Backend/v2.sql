@@ -1,0 +1,13 @@
+BEGIN IMMEDIATE;
+CREATE TABLE IF NOT EXISTS notes(
+ id INTEGER PRIMARY KEY,
+ node INTEGER NOT NULL REFERENCES nodes,
+ file TEXT NOT NULL REFERENCES files,
+ page INTEGER NOT NULL,
+ box TEXT NOT NULL,
+ kind TEXT NOT NULL,
+ content TEXT NOT NULL,
+ UNIQUE(node,file,page,box,kind,content)
+);
+PRAGMA user_version=2;
+COMMIT;
