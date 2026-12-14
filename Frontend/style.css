@@ -701,6 +701,28 @@ main > .notice {
   display: grid;
   gap: 16px;
 }
+.reviewStats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
+  gap: 10px;
+  margin: 16px 0;
+}
+.reviewStats > div {
+  display: grid;
+  gap: 4px;
+  min-height: 68px;
+  align-content: center;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.reviewStats strong {
+  font-size: 19px;
+}
+.reviewStats small,
+.muted {
+  color: var(--sub);
+}
 .grid {
   grid-template-columns: 1fr 1fr;
 }

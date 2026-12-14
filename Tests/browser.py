@@ -116,6 +116,7 @@ def inspect(home, example, fresh=False):
                 for n in [
                     "学习总览",
                     "每日记录",
+                    "每日复习",
                     "个人题库",
                     "知识图谱",
                     "智能出题",
@@ -130,6 +131,9 @@ def inspect(home, example, fresh=False):
                     page.locator("h1").get_by_text(n, exact=True).wait_for(timeout=4000)
                     if page.evaluate("document.documentElement.scrollWidth>innerWidth"):
                         issues.append("overflow " + n)
+                    if n == "每日复习":
+                        page.get_by_label("每日复习预算").wait_for(timeout=4000)
+                        page.screenshot(path=str(dest / f"daily-review-{width}.png"))
                     if n == "任务中心" and not example:
                         page.get_by_text("检查 Codex 环境",exact=True).wait_for(timeout=3000)
                         page.screenshot(path=str(dest/f"bridge-{width}.png"))
@@ -154,10 +158,11 @@ def inspect(home, example, fresh=False):
                 page.reload()
                 page.get_by_text("上传答卷", exact=True).click(timeout=6000)
                 sample(home / "answer.pdf", "模拟答卷", ["测试上传"])
-                page.locator("input[type=file]").set_input_files(
+                answer_dialog = page.get_by_role("dialog", name="上传答卷")
+                answer_dialog.locator("input[type=file]").set_input_files(
                     str(home / "answer.pdf")
                 )
-                page.get_by_text("归档并创建任务").click()
+                answer_dialog.get_by_role("button", name="归档并创建批改任务", exact=True).click()
                 page.get_by_text("答卷批改", exact=True).wait_for(timeout=6000)
                 with tx(False) as c:
                     gid = one(c, "select id from jobs where type='grade_exam'")["id"]
@@ -165,6 +170,24 @@ def inspect(home, example, fresh=False):
                 page.reload()
                 page.locator("aside").get_by_text("考试管理").click()
                 page.get_by_text("标准答案", exact=True).wait_for(timeout=6000)
+                sample(home / "retest.pdf", "模拟复测", ["独立复测上传测试"])
+                page.get_by_text("导入资料", exact=True).click()
+                dialog = page.get_by_role("dialog", name="导入资料")
+                dialog.locator('input[type=file]').set_input_files(str(home / "retest.pdf"))
+                dialog.locator('[name="submission_type"]').select_option("attempt")
+                dialog.locator('[name="question_id"]').fill(qid)
+                dialog.locator('[name="activity_type"]').select_option("independent_retest")
+                dialog.locator('[name="independence"]').select_option("independent")
+                for field in ("hint_used", "answer_viewed"):
+                    flag = dialog.locator(f'[name="{field}"]')
+                    assert flag.input_value() == ""
+                    flag.select_option("0")
+                dialog.get_by_role("button", name="保存上传", exact=True).click()
+                dialog.wait_for(state="hidden", timeout=8000)
+                with tx(False) as c:
+                    retest = one(c, "select * from study_attempts where question_id=?", qid)
+                    assert retest["activity_type"] == "independent_retest"
+                    assert retest["hint_used"] == retest["answer_viewed"] == 0
             if not example:
                 page.get_by_text("记录学习", exact=True).click()
                 page.locator("textarea").fill("测试记录")
@@ -179,8 +202,13 @@ def inspect(home, example, fresh=False):
                 assert page.locator('input[type="date"]').input_value()
                 sample(home / "test.pdf", "测试", ["测试 PDF"])
                 page.get_by_text("导入资料", exact=True).click()
-                page.locator("input[type=file]").set_input_files(str(home / "test.pdf"))
-                page.get_by_text("归档并创建任务").click()
+                upload_dialog = page.get_by_role("dialog", name="导入资料")
+                upload_dialog.get_by_role("button", name="保存上传").wait_for(timeout=4000)
+                upload_dialog.locator('[name="processing_mode"]').select_option("queue")
+                upload_dialog.locator("input[type=file]").set_input_files(str(home / "test.pdf"))
+                upload_dialog.get_by_role("button", name="保存上传").click()
+                upload_dialog.wait_for(state="hidden", timeout=8000)
+                page.locator("aside").get_by_text("任务中心").click()
                 page.get_by_text("资料识别", exact=True).wait_for(timeout=8000)
                 page.locator("aside").get_by_text("知识图谱").click()
                 page.get_by_text("知识点", exact=True).click()
@@ -190,8 +218,7 @@ def inspect(home, example, fresh=False):
                 page.get_by_text("保存知识点").click()
                 page.locator(".graph b").wait_for(timeout=3000)
                 page.locator("aside").get_by_text("智能出题").click()
-                page.get_by_text("创建 Codex 任务").click()
-                page.get_by_text("生成试卷", exact=True).wait_for(timeout=5000)
+                assert not page.get_by_text("创建 Codex 任务").is_disabled()
             b.close()
             assert not issues, issues
     finally:

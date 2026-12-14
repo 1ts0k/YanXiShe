@@ -16,6 +16,12 @@ import {
   PanelLeft,
   CircleCheck,
   CalendarClock,
+  Timer,
+  Pause,
+  Play,
+  Eye,
+  CircleHelp,
+  Check,
   Menu,
   X,
   ArrowUpRight,
@@ -39,6 +45,7 @@ type D = Record<string, any>;
 const nav = [
   "学习总览",
   "每日记录",
+  "每日复习",
   "个人题库",
   "知识图谱",
   "智能出题",
@@ -50,6 +57,7 @@ const nav = [
 const icons = [
   LayoutDashboard,
   CalendarDays,
+  CalendarClock,
   BookOpen,
   Network,
   Layers,
@@ -186,6 +194,110 @@ function Modal({ title, close, children }: any) {
     </dialog>
   );
 }
+function StudyUploadFields() {
+  const [purpose, setPurpose] = useState("study_material");
+  const needsQuestion = ["attempt", "correction", "answer"].includes(purpose);
+  return (
+    <>
+      <label>
+        上传方式
+        <select name="upload_mode" defaultValue="single">
+          <option value="single">单题或单份资料</option>
+          <option value="batch">每日批量上传</option>
+        </select>
+      </label>
+      <label>
+        这次上传的用途
+        <select
+          name="submission_type"
+          value={purpose}
+          onChange={(e) => setPurpose(e.target.value)}
+        >
+          <option value="study_material">学习资料或题目识别</option>
+          <option value="question">单题归档</option>
+          <option value="attempt">原始作答或独立复测</option>
+          <option value="correction">订正过程</option>
+          <option value="answer">教材参考答案</option>
+        </select>
+      </label>
+      <label>
+        处理方式
+        <select name="processing_mode" defaultValue="confirm">
+          <option value="confirm">先归档，等待确认</option>
+          <option value="archive">仅归档</option>
+          <option value="queue">加入现有任务队列</option>
+          <option value="immediate">队列优先处理</option>
+        </select>
+      </label>
+      <label>
+        题目永久 ID（{needsQuestion ? "必填" : "已知时填写"}）
+        <input
+          name="question_id"
+          required={needsQuestion}
+          placeholder="例如 HM-…"
+        />
+      </label>
+      {(purpose === "attempt" || purpose === "correction") && (
+        <label>
+          关联作答 ID（订正必填，追加修订时填写）
+          <input
+            name="attempt_id"
+            required={purpose === "correction"}
+            placeholder="例如 ATT-…"
+          />
+        </label>
+      )}
+      {purpose === "attempt" && (
+        <>
+          <label>
+            作答类型
+            <select name="activity_type">
+              <option value="original">首次原始作答</option>
+              <option value="independent_retest">本人确认的独立复测</option>
+            </select>
+          </label>
+          <label>
+            作答状态
+            <select name="attempt_status">
+              <option value="unknown">未知</option>
+              <option value="not_attempted">未尝试或仅请求讲解</option>
+              <option value="partial">部分完成</option>
+              <option value="completed">已完成，等待批改</option>
+            </select>
+          </label>
+          <label>
+            独立性
+            <select name="independence">
+              <option value="unknown">未知</option>
+              <option value="independent">本人确认独立</option>
+              <option value="hinted">使用提示</option>
+              <option value="answer_viewed">看过答案</option>
+            </select>
+          </label>
+          <label>
+            作答时使用提示
+            <select name="hint_used">
+              <option value="">未知</option>
+              <option value="0">否</option>
+              <option value="1">是</option>
+            </select>
+          </label>
+          <label>
+            作答时查看答案
+            <select name="answer_viewed">
+              <option value="">未知</option>
+              <option value="0">否</option>
+              <option value="1">是</option>
+            </select>
+          </label>
+          <small>
+            独立复测须选择「本人确认独立」，并确认使用提示和查看答案均为「否」。
+          </small>
+        </>
+      )}
+    </>
+  );
+}
 function App() {
   const [db, set] = useState<D>(),
     [err, error] = useState(""),
@@ -197,6 +309,12 @@ function App() {
     [drawer, open] = useState(false);
   const [collapsed, collapse] = useState(localStorage.sidebar === "collapsed");
   const [chosenDay, pickDay] = useState("");
+  const [review, setReview] = useState<D | null>(null);
+  const [reviewItemId, setReviewItemId] = useState("");
+  const [reviewAnswer, setReviewAnswer] = useState<D | null>(null);
+  const [reviewBudget, setReviewBudget] = useState(Number(localStorage.reviewBudget || 75));
+  const [uploadRequestKey, setUploadRequestKey] = useState(() => crypto.randomUUID());
+  const [reviewFilters, setReviewFilters] = useState<D>({});
   const [modal, pop] = useState(""),
     [detail, show] = useState<D>({}),
     [theme, mode] = useState(
@@ -257,6 +375,31 @@ function App() {
     window.addEventListener("keydown", esc);
     return () => window.removeEventListener("keydown", esc);
   }, [drawer]);
+  useEffect(() => {
+    if (page !== 2 || !db) return;
+    let live = true;
+    const refresh = async () => {
+      try {
+        const value = await api("reviews/today");
+        if (live) setReview(value);
+      } catch {
+        if (live) error("无法读取今日复习队列");
+      }
+    };
+    api("reviews/generate", { budget_minutes: Number(localStorage.reviewBudget || 75) })
+      .then((value) => {
+        if (live) {
+          setReview(value);
+          setReviewBudget(value.budget_minutes);
+        }
+      })
+      .catch((e: any) => live && error(e.message));
+    const timer = setInterval(refresh, 5000);
+    return () => {
+      live = false;
+      clearInterval(timer);
+    };
+  }, [page, db?.today]);
   if (!db) return <div className="empty">{err || "正在打开本地资料…"}</div>;
   const {
     today,
@@ -299,11 +442,24 @@ function App() {
     try {
       const r = await api(route, data);
       await load();
+      if (route === "study-uploads") setUploadRequestKey(crypto.randomUUID());
       if (route === "log" && filters.day) filter({ day: data.day });
       pop("");
       if (redirect != null && !r.duplicate) jump(redirect);
       say(
-        r.duplicate
+        r.processing_status
+          ? r.processing_status === "waiting_execution"
+            ? "原件和上传关联已保存，任务等待执行。未调用 AI。"
+            : r.processing_status === "processing"
+              ? "原件已关联到正在执行的任务。"
+              : r.processing_status === "already_processed"
+                ? "复用了已有处理结果，没有重放任务。"
+                : r.processing_status === "task_needs_attention"
+                  ? "已有任务失败或待审核，请先处理原任务。"
+            : r.processing_status === "archived_waiting_confirmation"
+              ? "原件已归档，等待你确认后处理。"
+              : "原件已归档，未创建处理任务。"
+          : r.duplicate
           ? "相同文件已归档，未重复导入"
           : r.job
             ? "任务已保存，请手动启动 Codex 处理"
@@ -311,6 +467,42 @@ function App() {
               ? "已备份至 Backups / " + r.name
               : "已保存",
       );
+    } catch (e: any) {
+      error(e.message);
+    } finally {
+      working(false);
+    }
+  }
+  async function reviewRequest(route: string, data: D) {
+    working(true);
+    error("");
+    try {
+      const result = await api(route, data);
+      if (route.endsWith("/event") && data.action === "view_answer") {
+        setReviewAnswer({ ...result, item_id: route.split("/")[2] });
+      } else if (route.endsWith("/event") && data.action === "request_hint") {
+        say("已记录提示请求。本地版尚未接入自动提示生成。");
+      }
+      const current = await api("reviews/today");
+      setReview(current);
+      if (route.endsWith("/self-assess") || route.endsWith("/submit")) {
+        say(result.mastery_changed === false ? "已保存。正式掌握等级未改变。" : "已保存");
+      }
+      return result;
+    } catch (e: any) {
+      error(e.message);
+      return null;
+    } finally {
+      working(false);
+    }
+  }
+  async function changeReviewBudget(value: number) {
+    setReviewBudget(value);
+    localStorage.reviewBudget = String(value);
+    if (!review) return;
+    working(true);
+    try {
+      setReview(await api("reviews/budget", { session_id: review.id, budget_minutes: value }));
     } catch (e: any) {
       error(e.message);
     } finally {
@@ -347,7 +539,7 @@ function App() {
       history: cat == "月测" ? 40 : 30,
       novel: cat == "月测" ? 30 : 20,
     });
-    jump(4);
+    jump(5);
   }
   const history = (id: string) => attempts.filter((a: D) => a.qid == id);
   const scheduleRow = (d: D) => (
@@ -446,7 +638,7 @@ function App() {
           ahead={ahead}
           target={fmt(cfg.target) + (cfg.tentative ? "（暂定）" : "")}
           select={(to) => {
-            if (to === "settings") return jump(8);
+            if (to === "settings") return jump(9);
             filter(to === "due" ? { due: today } : {});
             jump(to === "logs" ? 1 : 2);
           }}
@@ -471,7 +663,7 @@ function App() {
             onSelect={(s) => {
               select(s);
               point(0);
-              jump(3);
+              jump(4);
             }}
           />
           <Panel title="最近学习记录" action={more(1)}>
@@ -479,14 +671,14 @@ function App() {
           </Panel>
         </div>
         <div className="sideStack">
-          <Panel title="复习清单" cls="review" action={more(2, "进入题库")}>
+          <Panel title="复习清单" cls="review" action={more(2, "进入每日复习")}>
             <div className="switches">
               {["已逾期", "今日到期", "薄弱考点"].map((k, i) => (
                 <button
                   key={k}
                   onClick={() => {
                     filter(i === 2 ? {} : { when: i + 1 });
-                    jump(i === 2 ? 6 : 2);
+                    jump(i === 2 ? 7 : 2);
                   }}
                 >
                   <strong>
@@ -521,7 +713,7 @@ function App() {
               </div>
             )}
           </Panel>
-          <Panel cls="upcoming" title="近期考试" action={more(5, "考试管理")}>
+          <Panel cls="upcoming" title="近期考试" action={more(6, "考试管理")}>
             {schedule.slice(0, 2).map(scheduleRow)}
           </Panel>
           {trend}
@@ -561,7 +753,7 @@ function App() {
             : attempts.length) && <Empty>暂无作答记录</Empty>}
         </Panel>
       </div>
-      <Panel title="资料归档" action={more(7, "处理状态")}>
+      <Panel title="资料归档" action={more(8, "处理状态")}>
         {db.files.length ? (
           db.files.map((f: D) => (
             <a
@@ -584,6 +776,105 @@ function App() {
           <Empty icon={FolderOpen}>导入 PDF 或图片后可查看原件</Empty>
         )}
       </Panel>
+    </div>
+  );
+  const reviewItems: D[] = review?.items || [];
+  const visibleReviewItems = reviewItems.filter((item: D) => {
+    const q = item.question;
+    if (reviewFilters.subject && q.subject !== reviewFilters.subject) return false;
+    if (reviewFilters.task_type && item.task_type !== reviewFilters.task_type) return false;
+    if (reviewFilters.difficulty && q.difficulty !== Number(reviewFilters.difficulty)) return false;
+    if (reviewFilters.overdue === "逾期" && item.due_at >= today) return false;
+    if (reviewFilters.overdue === "今日" && item.due_at !== today) return false;
+    return true;
+  });
+  const selectedReview = reviewItems.find((item: D) => item.id === reviewItemId) || reviewItems[0];
+  const reviewCenter = (
+    <div className="stack">
+      <Panel
+        title="今日复习队列"
+        action={review ? (
+          <label>每日预算
+            <select aria-label="每日复习预算" value={reviewBudget} onChange={(e) => changeReviewBudget(Number(e.target.value))}>
+              {[30, 45, 60, 75, 90, 120, 180].map((minutes) => <option key={minutes} value={minutes}>{minutes} 分钟</option>)}
+            </select>
+          </label>
+        ) : null}
+      >
+        {review ? (
+          <>
+            <div className="reviewStats">
+              <div><strong>{review.scheduled_count}</strong><small>预算内题目</small></div>
+              <div><strong>{review.waitlisted_count}</strong><small>待安排</small></div>
+              <div><strong>{review.completed_count}</strong><small>已完成</small></div>
+              <div><strong>{review.pending_grade_count}</strong><small>等待批改</small></div>
+              <div><strong>{review.estimated_minutes} 分</strong><small>预计耗时</small></div>
+              <div><strong>{Math.round(review.actual_seconds / 60)} 分</strong><small>实际计时</small></div>
+            </div>
+            <p className="muted">队列按逾期时间、已有等级、知识点重要度和历史失分排序。同一日期重复打开不会重复建题。超出预算的项目保留在待安排队列。</p>
+            <div className="filters">
+              <select aria-label="复习科目筛选" value={reviewFilters.subject || ""} onChange={(e) => setReviewFilters({ ...reviewFilters, subject: e.target.value })}><option value="">全部科目</option>{subjectsList}</select>
+              <select aria-label="复习类型筛选" value={reviewFilters.task_type || ""} onChange={(e) => setReviewFilters({ ...reviewFilters, task_type: e.target.value })}><option value="">全部任务类型</option>{opt(unique(reviewItems.map((item: D) => item.task_type)))}</select>
+              <select aria-label="逾期筛选" value={reviewFilters.overdue || ""} onChange={(e) => setReviewFilters({ ...reviewFilters, overdue: e.target.value })}><option value="">所有日期</option>{opt(["逾期", "今日"])}</select>
+              <select aria-label="题目难度筛选" value={reviewFilters.difficulty || ""} onChange={(e) => setReviewFilters({ ...reviewFilters, difficulty: e.target.value })}><option value="">全部难度</option>{opt([1, 2, 3, 4, 5])}</select>
+            </div>
+          </>
+        ) : <Empty icon={Timer}>正在创建今日复习队列…</Empty>}
+      </Panel>
+      {review && reviewItems.length ? (
+        <div className="columns equal">
+          <Panel title={"复习题目 · " + visibleReviewItems.length}>
+            {visibleReviewItems.map((item: D) => (
+              <button key={item.id} className={"item wide " + (selectedReview?.id === item.id ? "active" : "")} onClick={() => { setReviewItemId(item.id); setReviewAnswer(null); }}>
+                <span className="grow"><b>{item.question.topic}</b><small>{sub(item.question.subject)} / {item.question.chapter} · {item.task_type}</small></span>
+                <small>{item.status === "待安排" ? "预算外" : item.status} · {item.due_at}</small>
+              </button>
+            ))}
+            {!visibleReviewItems.length && <Empty>没有符合筛选条件的复习题</Empty>}
+          </Panel>
+          <Panel title={selectedReview ? selectedReview.question.topic + " · " + selectedReview.question.id : "选择复习题目"}>
+            {selectedReview ? (
+              <div className="stack">
+                <small>{sub(selectedReview.question.subject)} / {selectedReview.question.chapter} · 难度 {selectedReview.question.difficulty} · 预计 {selectedReview.estimate_minutes} 分钟</small>
+                <Formula text={selectedReview.question.body} />
+                {selectedReview.question.pictures?.map((picture: string) => <img key={picture} src={"/api/picture/" + picture.split("/").pop()} />)}
+                <div className="tools">
+                  <Timer size={18} />
+                  <b>{Math.floor(selectedReview.elapsed_seconds / 60)}:{String(selectedReview.elapsed_seconds % 60).padStart(2, "0")}</b>
+                  {!selectedReview.timer_running && selectedReview.status !== "已完成" && selectedReview.status !== "待批改" && selectedReview.status !== "待人工确认" && <>
+                    <button onClick={() => reviewRequest("reviews/items/" + selectedReview.id + "/event", { action: "start", mode: "训练" })}><Play size={16} />开始训练计时</button>
+                    <button onClick={() => reviewRequest("reviews/items/" + selectedReview.id + "/event", { action: "start", mode: "严格测试" })}><Play size={16} />严格测试</button>
+                  </>}
+                  {selectedReview.timer_running && <button onClick={() => reviewRequest("reviews/items/" + selectedReview.id + "/event", { action: "pause" })}><Pause size={16} />暂停</button>}
+                  {selectedReview.mode !== "严格测试" && selectedReview.status !== "已完成" && <button onClick={() => reviewRequest("reviews/items/" + selectedReview.id + "/event", { action: "request_hint" })}><CircleHelp size={16} />请求提示</button>}
+                  {selectedReview.mode !== "严格测试" && selectedReview.status !== "已完成" && <button onClick={() => reviewRequest("reviews/items/" + selectedReview.id + "/event", { action: "view_answer" })}><Eye size={16} />查看答案</button>}
+                  {selectedReview.status !== "已完成" && <button onClick={() => reviewRequest("reviews/items/" + selectedReview.id + "/defer", {})}>延期一天</button>}
+                </div>
+                {reviewAnswer?.item_id === selectedReview.id && <details open><summary>{reviewAnswer.source}</summary><Formula text={reviewAnswer.answer || "暂无已核验的参考解答。"} /></details>}
+                {selectedReview.mode === "严格测试" && selectedReview.status !== "待批改" && selectedReview.status !== "待人工确认" && (
+                  <>
+                    <form className="stack" onSubmit={form((d: D) => reviewRequest("reviews/items/" + selectedReview.id + "/submit", d))}>
+                      <label>完整解题过程<textarea name="answer_text" required placeholder="逐步记录推导、计算与结论" /></label>
+                      <label><input name="independent" type="checkbox" defaultChecked />独立完成</label>
+                      <button className="primary"><Check size={16} />提交严格作答</button>
+                    </form>
+                    <button onClick={() => { setReviewItemId(selectedReview.id); pop("上传复习答卷"); }}><Upload size={16} />上传手写答卷</button>
+                  </>
+                )}
+                {selectedReview.mode !== "严格测试" && selectedReview.status !== "已完成" && (
+                  <form className="stack" onSubmit={form((d: D) => reviewRequest("reviews/items/" + selectedReview.id + "/self-assess", d))}>
+                    <label>快速自评<select name="assessment" required>{opt(["完全不会", "需要提示", "独立完成但不熟练", "熟练完成"])}</select></label>
+                    <small>自评只调整下次复习日期，不会提高或降低正式掌握等级。已请求提示或查看答案的记录会保留。</small>
+                    <button className="primary"><Check size={16} />记录快速复习</button>
+                  </form>
+                )}
+                {(selectedReview.status === "待批改" || selectedReview.status === "待人工确认") && <p role="status">答卷已保留，尚未完成逐步骤批改。正式掌握等级未改变。</p>}
+                {selectedReview.mode === "严格测试" && <small>严格模式提交前隐藏答案。提示事件会被记录，但本地版尚未接入自动提示生成。</small>}
+              </div>
+            ) : <Empty>请从左侧选择复习题</Empty>}
+          </Panel>
+        </div>
+      ) : review ? <Empty icon={CircleCheck}>今天没有到期复习题。新到期题目会在队列创建时加入。</Empty> : null}
     </div>
   );
   const filtered = qs.filter((q: D) =>
@@ -614,7 +905,7 @@ function App() {
     ),
   );
   function task(type: string, ids = sel, instruction = "") {
-    post("job", { type, ids, instruction }, 7);
+    post("job", { type, ids, instruction }, 8);
   }
   const bank = (
     <Panel
@@ -1155,7 +1446,7 @@ function App() {
         ))}
         {!available.length && (
           <Empty icon={BookOpen}>
-            暂无确认已学的知识点{more(3, "去知识图谱确认")}
+            暂无确认已学的知识点{more(4, "去知识图谱确认")}
           </Empty>
         )}
         <button
@@ -1170,7 +1461,7 @@ function App() {
   );
   const tests = (
     <div className="columns">
-      <Panel title="我的试卷" action={more(4, "配置试卷")}>
+      <Panel title="我的试卷" action={more(5, "配置试卷")}>
         {!exams.length && (
           <Empty icon={ClipboardList}>还没有通过验证的试卷</Empty>
         )}
@@ -1666,31 +1957,36 @@ function App() {
       className="stack"
       onSubmit={form((d: D, f: FormData) => {
         if (modal == "上传答卷") f.set("exam", q.id);
-        post("upload", f, 7);
+        if (modal == "上传复习答卷") f.set("review_item", reviewItemId);
+        if (modal == "导入资料") {
+          f.set("idempotency_key", uploadRequestKey);
+          f.set("study_date", String(d.day || ""));
+          post("study-uploads", f);
+        } else post("upload", f, 8);
       })}
     >
       <label className="drop">
         <Upload size={30} />
         选择 PDF、JPG 或 PNG
-        <input type="file" name="file" accept=".pdf,.png,.jpg,.jpeg" required />
+        <input type="file" name={modal === "导入资料" ? "files" : "file"} accept=".pdf,.png,.jpg,.jpeg" multiple={modal === "导入资料"} required />
       </label>
       <label>
-        {modal == "上传答卷" ? "考试日期" : "学习日期（留空由 Codex 识别）"}
+        {modal == "上传答卷" ? "考试日期" : modal == "上传复习答卷" ? "复习日期" : "学习日期（留空由 Codex 识别）"}
         <input
           type="date"
           max={today}
           name="day"
-          defaultValue={modal == "上传答卷" ? today : ""}
+          defaultValue={modal == "上传答卷" || modal == "上传复习答卷" ? today : ""}
         />
       </label>
+      {modal === "导入资料" && <StudyUploadFields />}
       <p>
-        {modal == "上传答卷"
-          ? "请把整份答卷合为一个文件，注明各题耗时、是否限时独立完成及提示使用情况。"
-          : "原件将保存在本地。相同文件只归档一次。"}
-        提交后请手动启动 Codex 处理。
+        {modal == "上传答卷" || modal == "上传复习答卷"
+          ? "请上传本次复习的完整答卷原件。原件会保留并绑定到当前复习项目。"
+          : "原件保存在本机。相同字节复用原件，但每次上传用途独立留档。可选择单题即时归档或每日批量上传。颜色和语义识别结果在人工确认前不进入正式作答、批改或掌握度。"}
       </p>
       <button disabled={busy} className="primary">
-        {busy ? "正在归档…" : "归档并创建任务"}
+        {busy ? "正在保存…" : modal === "导入资料" ? "保存上传" : modal === "上传答卷" ? "归档并创建批改任务" : "归档答卷"}
       </button>
     </form>
   );
@@ -1731,8 +2027,8 @@ function App() {
           return (
             <React.Fragment key={n}>
               {i === 0 && <small className="group">学习空间</small>}
-              {i === 4 && <small className="group">测试与分析</small>}
-              {i === 7 && <div className="grow" />}
+              {i === 5 && <small className="group">测试与分析</small>}
+              {i === 8 && <div className="grow" />}
               <button
                 className={page === i ? "active" : ""}
                 aria-label={n}
@@ -1742,7 +2038,7 @@ function App() {
               >
                 <I />
                 <span>{n}</span>
-                {i === 7 && pending.length > 0 && <em>{pending.length}</em>}
+                {i === 8 && pending.length > 0 && <em>{pending.length}</em>}
               </button>
             </React.Fragment>
           );
@@ -1805,6 +2101,7 @@ function App() {
           [
             home,
             records,
+            reviewCenter,
             bank,
             graph,
             compose,

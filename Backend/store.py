@@ -3,11 +3,12 @@ import json
 import os
 import sqlite3
 import uuid
-from contextlib import closing, contextmanager
+from contextlib import ExitStack, closing, contextmanager
 from datetime import date, datetime
 from pathlib import Path
 
 BASE = Path(__file__).resolve().parents[1]
+SCHEMA_VERSION = 6
 
 
 def root():
@@ -51,10 +52,13 @@ def dump(v):
 def atomic(p, data):
     p.parent.mkdir(exist_ok=True, parents=True)
     tmp = p.with_name(uuid.uuid4().hex + ".tmp")
-    tmp.write_text(
-        json.dumps(data, ensure_ascii=False, indent=2, allow_nan=False), encoding="utf8"
-    )
-    tmp.replace(p)
+    f = tmp.open("x", encoding="utf8")
+    try:
+        with f:
+            f.write(json.dumps(data, ensure_ascii=False, indent=2, allow_nan=False))
+        tmp.replace(p)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 def rows(c, sql, *args):
@@ -111,8 +115,12 @@ TYPES = "import_pdf analyze_questions generate_exam generate_variants verify_que
 WAIT, RUN, REVIEW, DONE, FAIL = "等待执行 正在执行 等待审核 执行完成 执行失败".split()
 
 
+class _Connection(sqlite3.Connection):
+    archive_rollback: ExitStack
+
+
 def connect():
-    c = sqlite3.connect(dbpath(), timeout=30)
+    c = sqlite3.connect(dbpath(), timeout=30, factory=_Connection)
     c.row_factory = sqlite3.Row
     c.execute("pragma foreign_keys=on")
     return c
@@ -123,8 +131,13 @@ def tx(write=True):
     with closing(connect()) as c:
         c.execute("begin immediate" if write else "begin")
         offset = c.execute("select coalesce(max(id),0) from audit").fetchone()[0]
-        yield c
-        c.commit()
+        # Keep new files only after COMMIT. A later mirror failure must not
+        # invalidate the archive referenced by committed rows.
+        with ExitStack() as rollback:
+            c.archive_rollback = rollback
+            yield c
+            c.commit()
+            rollback.pop_all()
         if write:
             for a in rows(
                 c,
@@ -139,7 +152,7 @@ def init():
         path(d).mkdir(parents=True, exist_ok=True)
     with closing(connect()) as c:
         v = c.execute("pragma user_version").fetchone()[0]
-        check(v <= 3, "数据版本高于程序版本")
+        check(v <= SCHEMA_VERSION, "数据版本高于程序版本")
         if v == 0:
             c.executescript((BASE / "Backend/schema.sql").read_text(encoding="utf8"))
         if v == 1:
@@ -155,6 +168,18 @@ def init():
             if v:
                 backup("before-v3")
             c.executescript((BASE / "Backend/v3.sql").read_text(encoding="utf8"))
+        if v < 4:
+            if v:
+                backup("before-v4")
+            c.executescript((BASE / "Backend/v4.sql").read_text(encoding="utf8"))
+        if v < 5:
+            if v:
+                backup("before-v5")
+            c.executescript((BASE / "Backend/v5.sql").read_text(encoding="utf8"))
+        if v < 6:
+            if v:
+                backup("before-v6")
+            c.executescript((BASE / "Backend/v6.sql").read_text(encoding="utf8"))
         c.execute("insert or ignore into settings values(1,?)", (dump(DEFAULT),))
         c.commit()
         for j in rows(c, "select id from jobs"):
@@ -186,22 +211,37 @@ def restore(name):
     p = path("Backups/" + name)
     check(p.is_file(), "备份不存在")
     with closing(sqlite3.connect(p)) as b:
+        version = b.execute("pragma user_version").fetchone()[0]
         check(
             b.execute("pragma integrity_check").fetchone()[0] == "ok"
-            and b.execute("pragma user_version").fetchone()[0] in (1, 2, 3)
-            and not b.execute("pragma foreign_key_check").fetchall(),
+            and 1 <= version <= SCHEMA_VERSION,
             "备份损坏或版本不兼容",
         )
-        check(
-            {
-                r[0]
-                for r in b.execute("select name from sqlite_master where type='table'")
-            }
-            >= set(
-                "settings files logs nodes edges questions origins jobs exams attempts changes audit".split()
-            ),
-            "数据库结构不匹配",
+        actual_tables = {
+            r[0] for r in b.execute("select name from sqlite_master where type='table'")
+        }
+        expected_tables = set(
+            "settings files logs nodes edges questions origins jobs exams attempts changes audit".split()
         )
+        if version >= 2:
+            expected_tables.add("notes")
+        if version >= 3:
+            expected_tables.update("dispatch receipts daily_reports bridge_audit services grants".split())
+        if version >= 4:
+            expected_tables |= set(
+                "review_sessions review_items review_session_items review_events review_submissions".split()
+            )
+        if version >= 5:
+            expected_tables |= set(
+                "upload_sessions upload_items question_versions study_attempts attempt_revisions correction_records document_regions answer_versions".split()
+            )
+        if version >= 6:
+            check(
+                "request_fingerprint" in {r[1] for r in b.execute("pragma table_info(upload_sessions)")},
+                "数据库结构不匹配",
+            )
+        check(actual_tables >= expected_tables, "数据库结构不匹配")
+        check(not b.execute("pragma foreign_key_check").fetchone(), "备份损坏或版本不兼容")
         backup("before-restore")
         with closing(connect()) as c:
             b.backup(c)
@@ -263,6 +303,12 @@ def transition(c, jid, status, result=None, error=""):
     audit(c, status, jid)
 
 
+def _write_new(c, target, content):
+    with target.open("xb") as f:
+        c.archive_rollback.callback(target.unlink, missing_ok=True)
+        f.write(content)
+
+
 def archive(
     c,
     name,
@@ -270,6 +316,7 @@ def archive(
     exam=None,
     day=None,
     *,
+    review_item=None,
     inbox=False,
     auto=True,
     subject=None,
@@ -280,7 +327,8 @@ def archive(
 
     check(0 < len(data) <= 150 * 1024**2, "文件为空或超过 150 MB")
     digest = hashlib.sha256(data).hexdigest()
-    if not exam:
+    check(not (exam and review_item), "答卷只能绑定一种训练用途")
+    if not exam and not review_item:
         check(
             not c.execute("select 1 from exams where answer=?", (digest,)).fetchone(),
             "答卷不可改为学习资料",
@@ -288,7 +336,13 @@ def archive(
     if exam:
         e = one(c, "select * from exams where id=?", exam)
         check(e["status"] == "待作答", "该试卷已交卷")
-    elif c.execute(
+    if review_item:
+        item = one(c, "select * from review_items where id=?", review_item)
+        check(item["status"] in ("作答中", "待批改"), "复习任务当前不能接收答卷")
+        submission = one(c, "select * from review_submissions where item_id=?", review_item)
+        check(submission["mode"] == "严格作答", "仅严格作答可绑定答卷")
+        check(not submission["file_id"] or submission["file_id"] == digest, "已有答卷原件已绑定，请通过新修订流程补交")
+    if not exam and not review_item and c.execute(
         "select 1 from jobs where type='import_pdf' and json_extract(query,'$.file')=?",
         (digest,),
     ).fetchone():
@@ -315,42 +369,49 @@ def archive(
             ext = Path(name).suffix.lower()[1:]
             check(ext in ("txt", "md", "heic"), "转换格式错误")
         check(ext, "仅支持 PDF、PNG 和 JPEG")
-        folder = ("Answers/" if exam else "Sources/") + digest
+        folder = (
+            "Answers/" + digest if exam else
+            "Answers/Review/" + review_item + "/" + digest if review_item else
+            "Sources/" + digest
+        )
         if inbox:
             folder = "Inbox/ChatGPT/" + digest
-        if c.execute("select 1 from files where id=?", (digest,)).fetchone():
-            folder = str(
-                Path(
-                    one(c, "select path from files where id=?", digest)["path"]
-                ).parent.as_posix()
-            )
-        dest = path(folder)
-        dest.mkdir(exist_ok=True, parents=True)
-        original = path(folder + "/original." + ext)
         existing = c.execute("select path from files where id=?", (digest,)).fetchone()
         if existing:
-            original = path(existing[0])
+            folder = Path(existing["path"]).parent.as_posix()
+        dest = path(folder)
+        if not dest.exists():
+            dest.mkdir(parents=True)
+            c.archive_rollback.callback(dest.rmdir)
+        original = path(existing["path"] if existing else folder + "/original." + ext)
         if not original.exists():
-            with original.open("xb") as f:
-                f.write(data)
+            _write_new(c, original, data)
         check(
             hashlib.sha256(original.read_bytes()).hexdigest() == digest, "归档校验失败"
         )
         index = []
+        index_path = path(folder + "/index.json")
+        has_index = index_path.exists()
+        if has_index:
+            saved = json.loads(index_path.read_text(encoding="utf8"))
+            check(isinstance(saved, list) and len(saved) == len(doc), "已有归档索引异常，请人工核查")
         for i, page in enumerate(doc, 1):
+            preview = path(folder + f"/{i}.png")
             w, h = page.rect.width, page.rect.height
-            zoom = min(2.5, 1900 / max(w, h))
-            path(folder + f"/{i}.png")
-            page.get_pixmap(matrix=fitz.Matrix(zoom, zoom), colorspace=fitz.csRGB).save(
-                str(dest / f"{i}.png")
-            )
-            index.append({"page": i, "size": [w, h], "blocks": page.get_text("blocks")})
-        atomic(path(folder + "/index.json"), index)
+            if not preview.exists():
+                zoom = min(2.5, 1900 / max(w, h))
+                pix = page.get_pixmap(matrix=fitz.Matrix(zoom, zoom), colorspace=fitz.csRGB)
+                _write_new(c, preview, pix.tobytes("png"))
+            if not has_index:
+                index.append({"page": i, "size": [w, h], "blocks": page.get_text("blocks")})
+        if not has_index:
+            _write_new(c, index_path, dump(index).encode("utf8"))
         rel = original.relative_to(root()).as_posix()
-        c.execute(
-            "insert or ignore into files values(?,?,?,?,?)",
-            (digest, Path(name).name, rel, len(doc), now()),
-        )
+        if not existing:
+            c.execute(
+                "insert into files values(?,?,?,?,?)",
+                (digest, Path(name).name, rel, len(doc), now()),
+            )
     if day:
         date.fromisoformat(day)
     if inbox:
@@ -371,7 +432,7 @@ def archive(
                 "document_type": document_type,
             },
         )
-        if auto
+        if auto and not review_item
         else None
     )
     if inbox and jid:
@@ -380,5 +441,11 @@ def archive(
         c.execute(
             "update exams set status='待批改',answer=? where id=?", (digest, exam)
         )
+    if review_item:
+        c.execute(
+            "update review_submissions set file_id=?,status='待批改' where item_id=?",
+            (digest, review_item),
+        )
+        audit(c, "复习答卷归档", [review_item, digest])
     audit(c, "归档", [digest, jid])
     return {"file": digest, "job": jid}
